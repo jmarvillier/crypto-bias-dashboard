@@ -360,3 +360,11 @@ describe('createHub', () => {
     vi.useRealTimers();
   });
 });
+
+describe('weeklyFlows', () => {
+  it('somme par blocs de 5 séances depuis la plus récente', async () => {
+    const { weeklyFlows } = await import('./hub');
+    expect(weeklyFlows([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3])).toEqual([2, 7, 12]);
+    expect(weeklyFlows([])).toEqual([]);
+  });
+});

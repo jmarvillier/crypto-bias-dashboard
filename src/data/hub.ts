@@ -255,6 +255,15 @@ function defaultAdapters(): VenueAdapter[] {
   return out;
 }
 
+/** Flux ETF quotidiens (séances ouvrées) -> sommes hebdomadaires de 5 séances, en partant de la plus récente. */
+export function weeklyFlows(daily: number[]): number[] {
+  const out: number[] = [];
+  for (let end = daily.length; end > 0; end -= 5) {
+    out.unshift(daily.slice(Math.max(0, end - 5), end).reduce((a, b) => a + b, 0));
+  }
+  return out;
+}
+
 export function createHub(deps: HubDeps = {}): Hub {
   const adapters = deps.adapters ?? defaultAdapters();
   const cache = deps.cache ?? openCandleCache();
@@ -514,7 +523,7 @@ export function createHub(deps: HubDeps = {}): Hub {
       liqFeed: s.liqFeed,
       book: { asks: asks.slice(0, 100), bids: bids.slice(0, 100) },
       walls: s.walls.list(),
-      etf: s.etf ? s.etf.flows : null,
+      etf: s.etf ? (s.tf === '1W' ? weeklyFlows(s.etf.flows) : s.etf.flows) : null,
       oiTotal,
       sources: sources(s),
     };

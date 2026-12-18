@@ -37,6 +37,8 @@ describe('okx adapter', () => {
     const a = createOkxAdapter();
     expect(a.symbol('BTC')).toBe('BTC-USDT-SWAP');
     expect(a.capabilities.has('basis')).toBe(true);
+    expect(a.capabilities.has('openInterest')).toBe(false);
+    expect(createOkxAdapter({ rubik: true }).capabilities.has('openInterest')).toBe(true);
   });
 
   it('candles: ordre croissant, closed, volume USD, barre UTC', async () => {

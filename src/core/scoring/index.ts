@@ -30,6 +30,13 @@ export function scoreAll(
 ): ScoreOutput {
   const ctx = buildCtx(snapshot, tf, cfg, { ...defaultDeps, ...deps });
   const scores = allRules(ctx);
+  // Garde-fou : une note non finie (historique insuffisant => NaN d'indicateur) devient n/a, jamais NaN dans le biais.
+  for (const id of CARD_IDS) {
+    const r = scores[id];
+    if (r.s !== null && !Number.isFinite(r.s)) {
+      scores[id] = { s: null, why: 'Historique insuffisant pour calculer cet indicateur.', inputs: {} };
+    }
+  }
   const alertTexts = computeAlerts(ctx);
   const alerts = {} as Record<CardId, boolean>;
   for (const id of CARD_IDS) alerts[id] = alertTexts[id] !== undefined;

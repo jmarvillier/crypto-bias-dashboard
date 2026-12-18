@@ -84,6 +84,13 @@ export function createBybitAdapter(deps?: Partial<BybitDeps>): VenueAdapter {
       url: BYBIT_WS,
       heartbeat: () => JSON.stringify({ op: 'ping' }),
       staleMs: 30_000,
+      channelKey: (c) => String(c),
+      subscribeMsg: (c) => JSON.stringify({ op: 'subscribe', args: [String(c)] }),
+      unsubscribeMsg: (c) => JSON.stringify({ op: 'unsubscribe', args: [String(c)] }),
+      route: (d) => {
+        const topic = (d as { topic?: unknown } | null)?.topic;
+        return typeof topic === 'string' ? topic : '\u0000'; // pong / ack : aucun canal
+      },
     });
     return ws;
   };

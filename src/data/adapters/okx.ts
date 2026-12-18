@@ -29,6 +29,11 @@ export class OkxError extends Error {
 export interface OkxDeps {
   getJson: typeof defaultGetJson;
   createWsManager: typeof defaultCreateWsManager;
+  /**
+   * Active OI / L-S via Rubik. Désactivé par défaut : Rubik n'envoie pas d'en-tête CORS, donc
+   * inutilisable depuis un navigateur (OI et L/S viennent alors de Binance/Bybit).
+   */
+  rubik: boolean;
 }
 
 /** Barre dashboard -> barre OKX (UTC pour >= 12h, cf. SPEC_TECHNIQUE §3.4). */
@@ -100,6 +105,12 @@ export function parseCandles(rows: unknown): Candle[] {
   }
   out.sort((a, b) => a.t - b.t);
   return out.filter((x, i) => i === 0 || x.t !== out[i - 1]!.t);
+}
+
+/** Clé de multiplexage OKX : canal + instrument (ou type d'instrument). */
+export function okxChannelKey(c: unknown): string {
+  const a = c as Record<string, string>;
+  return `${a.channel}|${a.instId ?? a.instType ?? ''}`;
 }
 
 export function createOkxAdapter(deps: Partial<OkxDeps> = {}): VenueAdapter {
@@ -264,7 +275,18 @@ export function createOkxAdapter(deps: Partial<OkxDeps> = {}): VenueAdapter {
   // --- WebSocket public (une connexion partagée, ouverte au premier abonnement) ---
   let ws: WsManager | null = null;
   const getWs = (): WsManager =>
-    (ws ??= mkWs({ url: WS_PUBLIC, heartbeat: () => 'ping' }));
+    (ws ??= mkWs({
+      url: WS_PUBLIC,
+      heartbeat: () => 'ping',
+      channelKey: okxChannelKey,
+      subscribeMsg: (c) => JSON.stringify({ op: 'subscribe', args: [c] }),
+      unsubscribeMsg: (c) => JSON.stringify({ op: 'unsubscribe', args: [c] }),
+      // les trames de données portent `arg` ; pong / event sans arg => ignorés par route (clé inconnue)
+      route: (d) => {
+        const a = (d as { arg?: Record<string, string> } | null)?.arg;
+        return a ? okxChannelKey(a) : '\u0000';
+      },
+    }));
 
   /** `handle` reçoit chaque élément de `data` du message (async autorisé pour ctVal). */
   function stream<T>(
@@ -428,9 +450,8 @@ export function createOkxAdapter(deps: Partial<OkxDeps> = {}): VenueAdapter {
     'trades',
     'liquidations',
     'funding',
-    'openInterest',
-    'longShort',
     'basis',
+    ...(deps.rubik ? (['openInterest', 'longShort'] as const) : []),
   ]);
 
   return {
