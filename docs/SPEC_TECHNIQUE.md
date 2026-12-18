@@ -12,7 +12,7 @@ Les points marqués **[À VÉRIFIER]** sont des hypothèses sur des API externes
 | Sujet | Décision / contrainte |
 |---|---|
 | Hébergement | **GitHub Pages** (statique uniquement, aucun serveur). Compte `jmarvillier` ; `dashboard-weex` utilise déjà Pages (précédent). `gh` est authentifié (scopes `repo`, `workflow`, `read:org`, `gist`). |
-| Dépôt | Nouveau dépôt **public** `jmarvillier/crypto-dashboard` (Pages gratuit sur dépôt public ; **le code est donc public : aucun secret côté client, jamais**). |
+| Dépôt | Nouveau dépôt **public** `jmarvillier/crypto-bias-dashboard` (Pages gratuit sur dépôt public ; **le code est donc public : aucun secret côté client, jamais**). |
 | Données | API **publiques** des bourses (REST + WebSocket) appelées directement par le navigateur. Pas de clé API. |
 | Données non disponibles en direct | Historique de heatmap, liquidations/CVD historiques, flux ETF (Farside) → **collecteur** (phase 3/4, voir §8). |
 | Existant réutilisable | `jmarvillier/crypto-candles` (OHLCV OKX versionné, perp USDT 2020+ et XPERP EEA) → source d'historiques profonds et de données de validation ; `jmarvillier/okx-tv-bridge` (Cloudflare Worker) → savoir-faire pour un éventuel proxy ; prototype `dashboard-prototype/index.html` → référence fonctionnelle et base de rendu canvas. |
@@ -57,7 +57,7 @@ Règle d'or : **le Core ne connaît ni le réseau ni le DOM**. Il prend des sér
 ### 3.2 Arborescence cible du dépôt
 
 ```
-crypto-dashboard/
+crypto-bias-dashboard/
 ├─ .github/workflows/        ci.yml · deploy.yml · collect-daily.yml · collect-intraday.yml
 ├─ docs/                     SPEC_FONCTIONNELLE.md · SPEC_TECHNIQUE.md · ADR/ · RUNBOOK.md
 ├─ public/                   favicon, manifest, _headers (si hébergeur alternatif)
@@ -246,7 +246,7 @@ Liquidations/CVD/murs : **cumuls depuis l'ouverture de la page** ; la carte l'in
 ### 8.2 Niveau 1 — GitHub Actions planifié (v1.1, sans serveur)
 - Workflow `collect-daily.yml` (cron quotidien) : récupère **Farside** (BTC/ETH ETF) par scraping HTML, écrit `data/etf/btc.json`, `eth.json` sur la branche **`data`** (branche orpheline, pas de pollution de `main`).
 - Workflow `collect-intraday.yml` (cron toutes les 5–15 min, **précision et ponctualité non garanties** par GitHub) : snapshots OI / funding / L/S par actif pour allonger l'historique au-delà des API.
-- Le front lit `https://jmarvillier.github.io/crypto-dashboard/data/...` (publié avec le site, ou `raw.githubusercontent.com` avec CORS) avec contrôle de fraîcheur.
+- Le front lit `https://jmarvillier.github.io/crypto-bias-dashboard/data/...` (publié avec le site, ou `raw.githubusercontent.com` avec CORS) avec contrôle de fraîcheur.
 - Contraintes : le scraping de Farside peut casser (HTML) → test de format dans le workflow + alerte (échec du job = notification GitHub) ; respect des conditions d'utilisation du site **[À VÉRIFIER]** ; quota Actions gratuit largement suffisant.
 
 ### 8.3 Niveau 2 — enregistreur continu (v2, optionnel)
@@ -286,7 +286,7 @@ Options : (a) VPS ou PC allumé (Node + Core réutilisé, écriture de fichiers 
 Estimations indicatives en jours de travail effectif d'un développeur ; ordre à respecter.
 
 ### Phase 0 — Cadrage et spikes (1–2 j)
-1. Créer le dépôt `jmarvillier/crypto-dashboard` (public), activer protections de branche (`main` protégée, PR + CI vertes).
+1. Créer le dépôt `jmarvillier/crypto-bias-dashboard` (public), activer protections de branche (`main` protégée, PR + CI vertes).
 2. **Spikes de faisabilité** (scripts jetables, résultats consignés en ADR) :
    - CORS et limites de débit de chaque endpoint listé au §4 depuis un navigateur ;
    - WebSocket multi-bourses stables dans un onglet pendant 1 h ;
@@ -299,9 +299,9 @@ Estimations indicatives en jours de travail effectif d'un développeur ; ordre �
 ### Phase 1 — Socle (2–3 j)
 1. Initialiser le projet : Vite + TypeScript strict, ESLint, Prettier, Vitest, Playwright, `lint-staged`, `commitlint`.
 2. Structure de dossiers (§3.2), `tsconfig` avec alias, scripts npm (`dev`, `build`, `test`, `lint`, `typecheck`, `preview`).
-3. Workflows `ci.yml` (lint, types, tests, build sur chaque PR) et `deploy.yml` (Pages) — **déployer dès maintenant une page vide** pour valider la chaîne de bout en bout (URL, base path `/crypto-dashboard/`, HTTPS).
+3. Workflows `ci.yml` (lint, types, tests, build sur chaque PR) et `deploy.yml` (Pages) — **déployer dès maintenant une page vide** pour valider la chaîne de bout en bout (URL, base path `/crypto-bias-dashboard/`, HTTPS).
 4. Intégrer le **design system du prototype** (tokens CSS : couleurs, rayons, typographies) et la grille.
-**Sortie** : « hello dashboard » en ligne sur `https://jmarvillier.github.io/crypto-dashboard/` avec CI verte.
+**Sortie** : « hello dashboard » en ligne sur `https://jmarvillier.github.io/crypto-bias-dashboard/` avec CI verte.
 
 ### Phase 2 — Core pur (3–4 j)
 1. `core/types`, `time` (bornes UTC).
@@ -375,7 +375,7 @@ Estimations indicatives en jours de travail effectif d'un développeur ; ordre �
 ### 13.2 Pipeline
 - **`ci.yml`** (sur PR et push) : `npm ci` → `lint` → `typecheck` → `test` → `build` → Playwright (e2e sur le build) → artefact.
 - **`deploy.yml`** (sur push de `main` ou tag) : `build` → `actions/upload-pages-artifact` → `actions/deploy-pages` ; environnement `github-pages` ; étape finale de **smoke test** sur l'URL publique.
-- Paramètres Pages : **Source = GitHub Actions**. `vite.config.ts` : `base: '/crypto-dashboard/'` (ou `/` avec domaine personnalisé).
+- Paramètres Pages : **Source = GitHub Actions**. `vite.config.ts` : `base: '/crypto-bias-dashboard/'` (ou `/` avec domaine personnalisé).
 - Permissions minimales du workflow (`contents: read`, `pages: write`, `id-token: write`), actions épinglées par SHA, cache `npm`.
 
 ### 13.3 Environnements
@@ -412,7 +412,7 @@ Redéployer le tag précédent (`workflow_dispatch` avec le tag en entrée) : < 
 
 ## 15. Décisions à prendre avant de coder
 
-1. Nom du dépôt et éventuel **domaine personnalisé** (sinon `jmarvillier.github.io/crypto-dashboard`).
+1. Nom du dépôt et éventuel **domaine personnalisé** (sinon `jmarvillier.github.io/crypto-bias-dashboard`).
 2. Bourses en v1 : OKX + Binance + Bybit (recommandé) ou OKX seul pour aller vite.
 3. Canvas maison ou `lightweight-charts` pour la carte Prix (à trancher après le spike).
 4. Besoin réel d'**historique** de liquidations/heatmap : si oui, prévoir le niveau 2 du collecteur (VPS ou Worker).
