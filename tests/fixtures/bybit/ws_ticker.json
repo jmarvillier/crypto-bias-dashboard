@@ -1,0 +1,4 @@
+[
+{"topic":"tickers.BTCUSDT","type":"snapshot","ts":1000,"data":{"symbol":"BTCUSDT","lastPrice":"100","prevPrice24h":"95"}},
+{"topic":"tickers.BTCUSDT","type":"delta","ts":1100,"data":{"symbol":"BTCUSDT","lastPrice":"101"}}
+]

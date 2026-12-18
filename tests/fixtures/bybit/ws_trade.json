@@ -1,0 +1,1 @@
+{"topic":"publicTrade.BTCUSDT","type":"snapshot","ts":1000,"data":[{"T":1000,"s":"BTCUSDT","S":"Buy","v":"0.5","p":"100","L":"PlusTick","i":"a","BT":false},{"T":1001,"s":"BTCUSDT","S":"Sell","v":"2","p":"100","i":"b","BT":false},{"T":1002,"S":"?","v":"1","p":"100"}]}
