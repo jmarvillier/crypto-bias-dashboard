@@ -251,8 +251,8 @@ describe('createHub', () => {
     hub.dispose();
   });
 
-  it('adaptateurs par défaut (stubs qui lèvent) : ignorés proprement', async () => {
-    const hub = createHub({ ...opts });
+  it('sans aucun adaptateur : load rejette', async () => {
+    const hub = createHub({ ...opts, adapters: [] });
     await expect(hub.load('BTC', '1h')).rejects.toThrow();
     hub.dispose();
   });
