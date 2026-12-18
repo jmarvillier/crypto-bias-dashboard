@@ -1,16 +1,239 @@
-// STUB (carte Prix / Vegas) : remplacer par l'implémentation. Garder l'export `createPriceCard`.
-import type { Card } from './card';
+/**
+ * Carte « Prix / Vegas / Pivots » (SPEC_FONCTIONNELLE §5.1) : bougies du timeframe (≈150 visibles), EMA12, volume,
+ * sous-graphes MACD 12-26-9 et OBV, tunnels Vegas MTF, pivots, panneau de réglages repliable.
+ */
+import { buildTunnels } from '@/core/vegas';
+import { pivotSegments } from '@/core/pivots';
+import { ema, macd, obv } from '@/core/indicators';
+import { TF_MINUTES } from '@/core/types';
+import type { Tunnel } from '@/core/types';
+import type { Config } from '@/store/types';
+import type { Card, CardContext } from './card';
+import {
+  drawCandles,
+  drawEma,
+  drawGrid,
+  drawLastPrice,
+  drawMacdPane,
+  drawObvPane,
+  drawVolume,
+  makeGeo,
+  priceRange,
+  txt,
+  MUTED,
+} from '@/ui/charts/candles';
+import { drawNotReady, drawOffScreen, drawTunnels, tunnelArrow, tunnelExtent } from '@/ui/charts/tunnels';
+import type { OffScreen } from '@/ui/charts/tunnels';
+import { drawPivots, pivotExtent, visibleSegments } from '@/ui/charts/pivots';
+import { createSettingsPanel, type SettingsPanel } from '@/ui/settings/panel';
+
+/** Nombre de bougies visibles (prototype : 150). */
+export const VIEW = 150;
+
+const STYLE_ID = 'pc-price-style';
+const CSS = `
+.pc-root{display:flex;flex-direction:column;gap:0}
+.pc-cw{position:relative;width:100%}
+.pc-cw canvas{display:block;width:100%;height:100%}
+.pc-ctl{margin:0 0 8px}
+.pc-head{background:var(--card,#10151c);color:var(--tx,#e8edf5);border:1px solid var(--line,#232b36);border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer}
+.pc-head:hover{border-color:var(--mut,#7d8798)}
+.pc-cfgbody{margin-top:8px}.pc-cfgbody[hidden]{display:none}
+.pc-chips{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:11px;color:var(--mut,#7d8798)}
+.pc-tgs{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-right:8px}
+.pc-tg{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line,#232b36);background:#0e1217;color:var(--mut,#7d8798);border-radius:6px;padding:2px 7px;font:inherit;font-size:11px;cursor:pointer}
+.pc-tg i{width:8px;height:8px;border-radius:2px;background:var(--c);opacity:.35}
+.pc-tg.on{color:var(--tx,#e8edf5);border-color:var(--c);background:#161c25}.pc-tg.on i{opacity:1}
+.pc-cfgp{margin-top:8px;border:1px solid var(--line,#232b36);background:#0e1217;border-radius:8px;padding:8px 12px;font-size:12px;color:var(--tx,#e8edf5);max-height:300px;overflow:auto}
+.pc-cfgp h4{margin:10px 0 4px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--mut,#7d8798)}.pc-cfgp h4:first-child{margin-top:0}
+.pc-rw{display:flex;gap:8px 10px;align-items:center;margin:3px 0;flex-wrap:wrap}
+.pc-cfgp label{display:inline-flex;gap:6px;align-items:center}
+.pc-cfgp input[type=color]{width:26px;height:20px;border:1px solid var(--line,#232b36);padding:0;background:none;cursor:pointer}
+.pc-cfgp input[type=number]{width:46px;background:var(--card,#10151c);color:var(--tx,#e8edf5);border:1px solid var(--line,#232b36);border-radius:4px;padding:1px 4px}
+.pc-cfgp select{font-size:12px;padding:2px 4px;font-weight:400}
+.pc-cfgp input[type=range]{width:90px}
+`;
+
+interface Canvas2D {
+  x: CanvasRenderingContext2D;
+  w: number;
+  h: number;
+}
+function prepare(c: HTMLCanvasElement): Canvas2D | null {
+  const r = c.getBoundingClientRect();
+  if (r.width < 1 || r.height < 1) return null;
+  const x = c.getContext('2d');
+  if (!x) return null;
+  const d = window.devicePixelRatio || 1;
+  c.width = Math.max(1, Math.round(r.width * d));
+  c.height = Math.max(1, Math.round(r.height * d));
+  x.setTransform(d, 0, 0, d, 0, 0);
+  return { x, w: r.width, h: r.height };
+}
+
+export interface PriceModel {
+  e12: number[];
+  macd: { macd: number[]; signal: number[]; hist: number[] };
+  obv: number[];
+  tunnels: (Tunnel | null)[];
+  segs: ReturnType<typeof visibleSegments>;
+}
+export function computeModel(ctx: CardContext): PriceModel {
+  const { snapshot, cfg } = ctx;
+  const C = snapshot.candles;
+  const closes = C.map((k) => k.c);
+  return {
+    e12: ema(closes, 12),
+    macd: macd(closes, 12, 26, 9),
+    obv: obv(C),
+    tunnels: buildTunnels(snapshot, cfg),
+    segs: cfg.pivOn ? visibleSegments(pivotSegments(snapshot, cfg), cfg) : [],
+  };
+}
+
+function tunnelFlags(m: PriceModel, cfg: Config, close: number, n: number) {
+  const arrows = cfg.tun.map((_, i) => tunnelArrow(m.tunnels[i], close, n));
+  const notReady = cfg.tun.map((t, i) => {
+    const z = m.tunnels[i];
+    return !!z && t.on && cfg.tunOn && !(z.ready && z.lo.length >= n);
+  });
+  return { arrows, notReady };
+}
+
 export function createPriceCard(): Card {
-  let el: HTMLElement | null = null;
+  let body: HTMLElement | null = null;
+  let root: HTMLElement | null = null;
+  let panel: SettingsPanel | null = null;
+  let cMain: HTMLCanvasElement | null = null;
+  let cMacd: HTMLCanvasElement | null = null;
+  let cObv: HTMLCanvasElement | null = null;
+  let wMain: HTMLElement | null = null;
+  let wMacd: HTMLElement | null = null;
+  let wObv: HTMLElement | null = null;
+  let ro: ResizeObserver | null = null;
+  let last: CardContext | null = null;
+  let lastW = 0;
+  let lastH = 0;
+
+  const wrap = (canvas: HTMLCanvasElement): HTMLElement => {
+    const w = document.createElement('div');
+    w.className = 'pc-cw';
+    w.append(canvas);
+    return w;
+  };
+
+  const layout = () => {
+    if (!wMain || !wMacd || !wObv || !body) return;
+    const fs = !!body.closest('.fs') || !!document.fullscreenElement?.contains(body);
+    const vh = window.innerHeight;
+    wMain.style.height = fs ? `${Math.round(vh * 0.5)}px` : '330px';
+    wMacd.style.height = fs ? `${Math.round(vh * 0.11)}px` : '78px';
+    wObv.style.height = fs ? `${Math.round(vh * 0.11)}px` : '62px';
+  };
+
+  const render = () => {
+    if (!last || !cMain || !cMacd || !cObv || !panel) return;
+    const ctx = last;
+    const { snapshot, cfg } = ctx;
+    const C = snapshot.candles;
+    const n = C.length;
+    const model = computeModel(ctx);
+    const flags = n ? tunnelFlags(model, cfg, C[n - 1]!.c, n) : { arrows: [], notReady: [] };
+    panel.sync(cfg, flags.arrows, flags.notReady);
+    if (!n) return;
+
+    const main = prepare(cMain);
+    if (main) {
+      const { x, w, h } = main;
+      const V = Math.min(VIEW, n);
+      const s = n - V;
+      const extra: number[] = cfg.autoscale
+        ? [...tunnelExtent(model.tunnels, n), ...pivotExtent(model.segs)]
+        : [];
+      const [lo, hi] = priceRange(C, s, n, extra);
+      const g = makeGeo(w, h, n, VIEW, lo, hi);
+      drawGrid(x, g);
+      x.save();
+      x.beginPath();
+      x.rect(0, 0, g.pw, g.ph);
+      x.clip();
+      const tun = drawTunnels(x, g, model.tunnels, cfg);
+      drawCandles(x, g, C);
+      drawEma(x, g, model.e12);
+      const tfMs = TF_MINUTES[snapshot.tf] * 60000;
+      const pOff = drawPivots(x, g, model.segs, cfg, C, tfMs);
+      x.restore();
+      const off: OffScreen = { up: [...tun.off.up, ...pOff.up], dn: [...tun.off.dn, ...pOff.dn] };
+      drawOffScreen(x, g, off);
+      drawNotReady(x, g, tun.notReady);
+      drawLastPrice(x, g, C);
+      drawVolume(x, g, C);
+      txt(x, 'EMA12 (blanc) · niveaux hors écran listés avec ▲ ▼', 6, 12, MUTED);
+    }
+    const m = prepare(cMacd);
+    if (m) drawMacdPane(m.x, m.w, m.h, model.macd, VIEW);
+    const o = prepare(cObv);
+    if (o) drawObvPane(o.x, o.w, o.h, model.obv, VIEW);
+  };
+
   return {
     id: 'price',
-    title: 'Prix / Vegas',
-    info: 'À implémenter.',
-    mount(body) {
-      el = body;
-      el.textContent = 'Prix / Vegas — à implémenter';
+    title: 'Prix / Vegas / Pivots',
+    info:
+      'Bougies du timeframe choisi (≈150 visibles), EMA 12 (blanche), volume, MACD 12-26-9 et OBV. ' +
+      'Les tunnels Vegas MTF sont formés des EMA 144/169/233 calculées sur leur propre timeframe : 3 courbes (basse, médiane = EMA169, haute) et un fond entre les extrêmes. ' +
+      'Les boutons de tunnel indiquent ▲ (prix au-dessus), ▼ (en dessous) ou ◆ (dedans). Les pivots sont calculés sur la période précédente (jour, semaine, mois, année). ' +
+      "Les niveaux hors zone sont listés avec ▲ ▼. Notation (±5) : position du prix par rapport au tunnel 144/169/233 en ATR (−3…+3), alignement multi-timeframe (±1), signe de l'histogramme MACD (±1).",
+    mount(b) {
+      body = b;
+      if (!document.getElementById(STYLE_ID)) {
+        const st = document.createElement('style');
+        st.id = STYLE_ID;
+        st.textContent = CSS;
+        document.head.append(st);
+      }
+      root = document.createElement('div');
+      root.className = 'pc-root';
+      panel = createSettingsPanel((fn) => last?.patchConfig(fn));
+      cMain = document.createElement('canvas');
+      cMacd = document.createElement('canvas');
+      cObv = document.createElement('canvas');
+      cMain.setAttribute('role', 'img');
+      cMain.setAttribute('aria-label', 'Graphique des prix avec tunnels Vegas et pivots');
+      wMain = wrap(cMain);
+      wMacd = wrap(cMacd);
+      wObv = wrap(cObv);
+      root.append(panel.root, wMain, wMacd, wObv);
+      b.append(root);
+      layout();
+      if (typeof ResizeObserver !== 'undefined') {
+        ro = new ResizeObserver((entries) => {
+          const w = entries[0]?.contentRect.width ?? 0;
+          const h = entries[0]?.contentRect.height ?? 0;
+          if (Math.abs(w - lastW) < 1 && Math.abs(h - lastH) < 1) return;
+          lastW = w;
+          lastH = h;
+          layout();
+          render();
+        });
+        ro.observe(root);
+      }
     },
-    update() {},
-    resize() {},
+    update(ctx) {
+      last = ctx;
+      render();
+    },
+    resize() {
+      layout();
+      render();
+    },
+    destroy() {
+      ro?.disconnect();
+      ro = null;
+      root?.remove();
+      root = panel = cMain = cMacd = cObv = wMain = wMacd = wObv = body = null;
+      lastW = lastH = 0;
+      last = null;
+    },
   };
 }
