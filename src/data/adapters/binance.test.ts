@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { createBinanceAdapter } from './binance';
+import { createBinanceAdapter, parseDepthRest } from './binance';
 import { SYMBOLS } from '@/config/assets';
 import type { WsManager, WsManagerOptions } from '@/data/ws/manager';
 
@@ -29,6 +29,19 @@ function fakes(routes: Record<string, unknown>, now = 1700001000000) {
   };
   return { adapter: createBinanceAdapter(deps), urls, handlers, closed };
 }
+
+describe('parseDepthRest', () => {
+  it('lit bids/asks REST', () => {
+    const b = parseDepthRest({ T: 5, bids: [['100', '2']], asks: [['101', '1']] }, 9)!;
+    expect(b.bids[0]).toEqual({ price: 100, usd: 200 });
+    expect(b.asks[0]).toEqual({ price: 101, usd: 101 });
+    expect(b.t).toBe(5);
+  });
+  it('rejette un carnet vide ou invalide', () => {
+    expect(parseDepthRest({ bids: [], asks: [] }, 9)).toBeNull();
+    expect(parseDepthRest('x', 9)).toBeNull();
+  });
+});
 
 describe('binance adapter', () => {
   it('symbol + capabilities', () => {

@@ -1,4 +1,5 @@
 /** Rendu canvas pur de la heatmap du carnet (bougies + murs de liquidité). Porté de drawHeat/wallInfo du prototype. */
+import { heatHalfSpan } from '@/core/book';
 import type { Candle, Wall } from '@/core/types';
 
 export const HEAT_CANDLES = 80;
@@ -22,6 +23,8 @@ export interface HeatmapOptions {
   /** Horloge de référence (mur actif = jusqu'à maintenant). */
   now: number;
   tfLabel?: string;
+  /** Demi-largeur (fraction du prix) couverte par le carnet profond ; absent = échelle des 80 dernières bougies. */
+  coverage?: number;
 }
 
 export interface HeatmapResult {
@@ -66,7 +69,14 @@ export function drawHeatmap(
   const pw = w - HEAT_AXIS_W;
   ctx.fillStyle = '#0a0d12';
   ctx.fillRect(0, 0, pw, h);
-  const range = priceRange(C);
+  const range =
+    o.coverage !== undefined && n > 0
+      ? (() => {
+          const c = C[n - 1]!.c;
+          const hs = heatHalfSpan(C, o.coverage) * c;
+          return { lo: c - hs, hi: c + hs };
+        })()
+      : priceRange(C);
   if (!range || n === 0 || pw <= 0 || h <= 0) {
     ctx.fillStyle = '#7d8798';
     ctx.font = '11px system-ui';
@@ -83,6 +93,17 @@ export function drawHeatmap(
   const i0 = Math.max(0, s);
   const idx = (t: number): number => i0 + (t - t0) / o.candleMs;
   const hits: WallHit[] = [];
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, pw, h);
+  ctx.clip();
+  if (o.coverage !== undefined) {
+    const c = C[n - 1]!.c;
+    const y0 = Y(c * (1 + o.coverage));
+    const y1 = Y(c * (1 - o.coverage));
+    ctx.fillStyle = 'rgba(255,255,255,0.035)';
+    ctx.fillRect(0, y0, pw, y1 - y0);
+  }
 
   for (const k of o.walls) {
     if (k.price < lo || k.price > hi) continue;
@@ -92,7 +113,7 @@ export function drawHeatmap(
     const hot = o.hovered === k;
     const x0 = ((a - s) / V) * pw;
     const ww = ((b - a) / V) * pw;
-    const th = 1 + k.z * 3.2;
+    const th = o.coverage !== undefined ? 2 + k.z * 4 : 1 + k.z * 3.2;
     const y = Y(k.price);
     hits.push({ wall: k, x0, x1: x0 + ww, y, th });
     ctx.fillStyle = hot ? 'rgba(255,236,150,1)' : `rgba(242,201,76,${0.18 + 0.78 * k.z})`;
@@ -120,6 +141,7 @@ export function drawHeatmap(
     ctx.stroke();
     ctx.fillRect(X(i) - bw / 2, Math.min(Y(k.o), Y(k.c)), bw, Math.max(1, Math.abs(Y(k.o) - Y(k.c))));
   }
+  ctx.restore();
   const ly = Y(C[n - 1]!.c);
   ctx.strokeStyle = 'rgba(232,237,245,.5)';
   ctx.setLineDash([2, 3]);

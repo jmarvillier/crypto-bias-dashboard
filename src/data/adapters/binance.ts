@@ -126,6 +126,16 @@ export function parseDepth(m: unknown): BookSnapshot | null {
   return { bids: levels(r.b), asks: levels(r.a), t, venue: 'Binance' };
 }
 
+/** Réponse REST /fapi/v1/depth : { bids: [[p, q]], asks: [[p, q]], T }. */
+export function parseDepthRest(m: unknown, now: number): BookSnapshot | null {
+  const r = rec(m);
+  if (!r || !Array.isArray(r.bids) || !Array.isArray(r.asks)) return null;
+  const bids = levels(r.bids);
+  const asks = levels(r.asks);
+  if (!bids.length || !asks.length) return null;
+  return { bids, asks, t: num(r.T) ?? num(r.E) ?? now, venue: 'Binance' };
+}
+
 export function parseAggTrade(m: unknown): Trade | null {
   const r = rec(m);
   if (!r) return null;
@@ -211,6 +221,13 @@ export function createBinanceAdapter(deps?: Partial<BinanceDeps>): VenueAdapter 
       if (opts.before !== undefined) q += `&endTime=${opts.before - 1}`;
       const raw = await get<unknown>(`/fapi/v1/klines?${q}`, opts.signal);
       return parseKlines(raw, d.now()).filter((c) => opts.before === undefined || c.t < opts.before);
+    },
+
+    async depth(asset, opts = {}) {
+      const raw = await get<unknown>(`/fapi/v1/depth?symbol=${need(asset)}&limit=1000`, opts.signal);
+      const book = parseDepthRest(raw, d.now());
+      if (!book) throw new Error('Binance: carnet profond invalide');
+      return book;
     },
 
     ticker$: (asset) => stream(asset, 'ticker', parseTicker),

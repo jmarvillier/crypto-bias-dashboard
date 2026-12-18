@@ -61,6 +61,8 @@ export interface VenueAdapter {
   ): Promise<Candle[]>;
   ticker$(asset: Asset): Stream<Ticker>;
   book$(asset: Asset): Stream<BookSnapshot>;
+  /** Carnet profond par REST (≈1 000 niveaux), pour la heatmap et la note du carnet. Optionnel. */
+  depth?(asset: Asset, opts?: { signal?: AbortSignal }): Promise<BookSnapshot>;
   trades$(asset: Asset): Stream<Trade>;
   liquidations$(asset: Asset): Stream<Liquidation>;
   funding(asset: Asset, opts?: { signal?: AbortSignal }): Promise<FundingPoint[]>;

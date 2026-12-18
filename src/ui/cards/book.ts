@@ -2,6 +2,7 @@
 import type { Card, CardContext } from './card';
 import type { BookLevel, Wall } from '@/core/types';
 import { TF_MINUTES } from '@/core/types';
+import { bookWindow, bucketBook, DOM_BUCKETS } from '@/core/book';
 import { drawHeatmap, fmtPrice, hitTest, wallInfo, type WallHit } from '@/ui/charts/heatmap';
 
 const RED = '#ef5350';
@@ -67,6 +68,7 @@ export function createBookCard(): Card {
       candleMs: TF_MINUTES[ctx.tf] * 60000,
       now: snap.now,
       tfLabel: ctx.tf,
+      coverage: snap.depth ? bookWindow(snap.depth, ctx.tf) : undefined,
     });
     hits = res.hits;
   }
@@ -139,7 +141,10 @@ export function createBookCard(): Card {
   function renderDom(): void {
     if (!ctx) return;
     dom.textContent = '';
-    const { asks, bids } = ctx.snapshot.book;
+    const snap = ctx.snapshot;
+    const bk = snap.depth ? bucketBook(snap.depth, ctx.tf, DOM_BUCKETS) : null;
+    const asks = bk ? bk.asks : snap.book.asks;
+    const bids = bk ? bk.bids : snap.book.bids;
     if (asks.length === 0 || bids.length === 0) {
       empty.style.display = 'block';
       dom.style.display = 'none';
@@ -152,8 +157,8 @@ export function createBookCard(): Card {
     const B: BookLevel[] = [...bids].sort((a, b) => b.price - a.price).slice(0, LEVELS);
     const max = Math.max(...A.map((l) => l.usd), ...B.map((l) => l.usd));
     for (let i = A.length - 1; i >= 0; i--) dom.append(row(A[i]!.price, A[i]!.usd, max, RED));
-    const bestAsk = A[0]!.price;
-    const bestBid = B[0]!.price;
+    const bestAsk = snap.depth?.asks[0]?.price ?? A[0]!.price;
+    const bestBid = snap.depth?.bids[0]?.price ?? B[0]!.price;
     const mid = (bestAsk + bestBid) / 2;
     const spread = ((bestAsk - bestBid) / mid) * 100;
     const m = el(

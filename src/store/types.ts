@@ -1,4 +1,5 @@
 /** Contrats du Store et du Snapshot (AUCUNE logique). */
+import type { DeepBook } from '@/core/book';
 import type {
   Asset,
   AlertEvent,
@@ -64,6 +65,8 @@ export interface Snapshot {
   /** Flux des dernières liquidations (plus récente en dernier). */
   liqFeed: Liquidation[];
   book: { asks: BookLevel[]; bids: BookLevel[] };
+  /** Carnet profond (REST) ; `null`/absent = seulement le flux WebSocket (quelques niveaux). */
+  depth?: DeepBook | null;
   walls: Wall[];
   /** Flux ETF nets quotidiens en USD (12 derniers jours) ; `null` = n/a pour l'actif. */
   etf: number[] | null;

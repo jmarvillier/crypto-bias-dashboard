@@ -1,3 +1,4 @@
+import { bookWindow, windowSums } from '@/core/book';
 import type { CardId, ScoreResult, TF } from '@/core/types';
 import type { Config, Snapshot } from '@/store/types';
 import type { Tunnel } from '@/core/types';
@@ -130,15 +131,19 @@ export function rulePrice(ctx: Ctx): ScoreResult {
 
 export function ruleBook(ctx: Ctx): ScoreResult {
   const th = thresholds[ctx.tf];
+  const deep = ctx.snapshot.depth ? windowSums(ctx.snapshot.depth, ctx.tf) : null;
   const { asks, bids } = ctx.snapshot.book;
-  const A = asks.slice(0, th.bookLevels).reduce((s, l) => s + l.usd, 0);
-  const B = bids.slice(0, th.bookLevels).reduce((s, l) => s + l.usd, 0);
+  const A = deep ? deep.A : asks.slice(0, th.bookLevels).reduce((s, l) => s + l.usd, 0);
+  const B = deep ? deep.B : bids.slice(0, th.bookLevels).reduce((s, l) => s + l.usd, 0);
   if (A + B <= 0) return na('Carnet indisponible.');
+  const scope = deep
+    ? `fenêtre ±${(bookWindow(ctx.snapshot.depth!, ctx.tf) * 100).toFixed(2).replace('.', ',')} % autour du prix`
+    : `${th.bookLevels} niveaux`;
   const im = (B - A) / (B + A);
   const s = clamp(im * th.bookGain, -5, 5);
   return {
     s,
-    why: `déséquilibre du carnet (${th.bookLevels} niveaux) : acheteurs ${((B / (A + B)) * 100).toFixed(0)}% / vendeurs ${((A / (A + B)) * 100).toFixed(0)}%\nfiabilité faible (spoofing) : poids ×${th.bookWeight.toString().replace('.', ',')}`,
+    why: `déséquilibre du carnet (${scope}) : acheteurs ${((B / (A + B)) * 100).toFixed(0)}% / vendeurs ${((A / (A + B)) * 100).toFixed(0)}%\nfiabilité faible (spoofing) : poids ×${th.bookWeight.toString().replace('.', ',')}`,
     inputs: { bids: B, asks: A, imbalance: im },
   };
 }

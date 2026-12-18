@@ -185,6 +185,42 @@ describe('utilitaires', () => {
   });
 });
 
+describe('carnet profond', () => {
+  const deep = () => ({
+    asks: Array.from({ length: 400 }, (_, i) => ({ price: 100.005 + i * 0.01, usd: i === 10 ? 9e6 : 1e5 })),
+    bids: Array.from({ length: 400 }, (_, i) => ({ price: 99.995 - i * 0.01, usd: 1e5 })),
+    t: NOW,
+    venue: 'Binance' as const,
+  });
+  it('interroge le REST profond, expose depth et dérive les murs des tranches', async () => {
+    const depth = vi.fn(async () => deep());
+    const bn = mkAdapter('Binance', { depth });
+    const hub = createHub({ ...opts, depthMs: 0, adapters: [bn.a] });
+    // depthMs = 0 : désactivé
+    const s0 = await hub.load('BTC', '1h');
+    expect(depth).not.toHaveBeenCalled();
+    expect(s0.depth ?? null).toBeNull();
+    hub.dispose();
+  });
+  it('avec depthMs > 0 : un appel au chargement, depth présent, murs depuis les tranches', async () => {
+    const depth = vi.fn(async () => deep());
+    const bn = mkAdapter('Binance', { depth });
+    const hub = createHub({ ...opts, depthMs: 60_000, adapters: [bn.a] });
+    const s = await hub.load('BTC', '1h');
+    expect(depth).toHaveBeenCalledTimes(1);
+    expect(s.depth?.asks.length).toBe(400);
+    expect(s.walls.some((w) => w.side === 'ask' && w.venue === 'Binance')).toBe(true);
+    hub.dispose();
+  });
+  it("une panne REST n'empêche pas le chargement", async () => {
+    const bn = mkAdapter('Binance', { depth: async () => { throw new Error('429'); } });
+    const hub = createHub({ ...opts, depthMs: 60_000, adapters: [bn.a] });
+    const s = await hub.load('BTC', '1h');
+    expect(s.depth ?? null).toBeNull();
+    hub.dispose();
+  });
+});
+
 describe('createHub', () => {
   it('charge, agrège (funding pondéré OI, OI sommé) et expose les sources', async () => {
     const okx = mkAdapter('OKX');

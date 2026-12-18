@@ -15,6 +15,7 @@ import type { Bar, BasisPoint, BookSnapshot, Capability, Ticker, VenueAdapter } 
 import { openCandleCache } from '@/data/cache/idb';
 import type { CandleCache } from '@/data/cache/idb';
 import type { Hub } from '@/data/types';
+import { bucketBook, WALL_BUCKETS, type DeepBook } from '@/core/book';
 import { TF_MINUTES } from '@/core/types';
 import type {
   Asset,
@@ -45,6 +46,8 @@ export interface HubDeps {
   firstTickMs?: number;
   /** Intervalle mini entre deux émissions aux abonnés (ms, coalescence en fin de fenêtre). Défaut 100 ; 0 = synchrone. */
   emitIntervalMs?: number;
+  /** Période de rafraîchissement du carnet profond REST (ms). 0 = désactivé. Défaut 8 000. */
+  depthMs?: number;
 }
 
 export const CHART_CANDLES = 900;
@@ -59,6 +62,8 @@ const STALE_DOWN_MS = 90_000;
 /** Un échec REST ne dégrade la source que pendant cette fenêtre. */
 const FAIL_WINDOW_MS = 5 * 60_000;
 const WALL_KEEP_MS = 30 * 60_000;
+/** Au-delà, le carnet profond est jugé périmé (échecs REST) et on retombe sur le flux WebSocket. */
+const DEPTH_MAX_AGE_MS = 40_000;
 
 // ---------- utilitaires purs (exportés pour les tests) ----------
 
@@ -237,6 +242,10 @@ interface State {
   liqEvents: Liquidation[];
   liqFeed: Liquidation[];
   walls: WallTracker;
+  /** Carnet profond (REST) et sa bourse ; `deepVenue` non nul = les murs viennent du carnet profond. */
+  deep: DeepBook | null;
+  deepVenue: Venue | null;
+  depthTimer?: ReturnType<typeof setInterval>;
   etf: { flows: number[]; updatedAt: number } | null;
   stats: Map<Venue, Stat>;
   unsubs: (() => void)[];
@@ -272,6 +281,7 @@ export function createHub(deps: HubDeps = {}): Hub {
   const pollMs = deps.pollMs ?? 60_000;
   const firstTickMs = deps.firstTickMs ?? 2_500;
   const emitIntervalMs = deps.emitIntervalMs ?? 100;
+  const depthMs = deps.depthMs ?? 8_000;
   let lastEmit = 0;
   let pending: ReturnType<typeof setTimeout> | undefined;
   const tunnelTfs =
@@ -522,6 +532,7 @@ export function createHub(deps: HubDeps = {}): Hub {
       liqBuckets: bucketLiquidations(s.liqEvents, stepMs, t),
       liqFeed: s.liqFeed,
       book: { asks: asks.slice(0, 100), bids: bids.slice(0, 100) },
+      depth: s.deep && t - s.deep.t < DEPTH_MAX_AGE_MS ? s.deep : null,
       walls: s.walls.list(),
       etf: s.etf ? (s.tf === '1W' ? weeklyFlows(s.etf.flows) : s.etf.flows) : null,
       oiTotal,
@@ -583,7 +594,7 @@ export function createHub(deps: HubDeps = {}): Hub {
       s.unsubs.push(
         a.book$(asset).subscribe((b) => {
           s.book.set(a.id, { ...b, venue: a.id });
-          s.walls.update(a.id, b, now());
+          if (!s.deepVenue) s.walls.update(a.id, b, now());
           seenB.add(a.id);
           emit(s);
           need();
@@ -602,10 +613,29 @@ export function createHub(deps: HubDeps = {}): Hub {
     }
   }
 
+  /** Une seule bourse fournit le carnet profond (1 appel REST par période) ; en pause quand l'onglet est caché. */
+  async function pollDepth(s: State): Promise<void> {
+    if (!s.deepVenue) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const a = adapters.find((x) => x.id === s.deepVenue);
+    if (!a?.depth) return;
+    try {
+      const b = await a.depth(s.asset, { signal: s.ac.signal });
+      if (st !== s || s.ac.signal.aborted) return;
+      s.deep = { asks: b.asks, bids: b.bids, t: now() };
+      const bk = bucketBook(s.deep, s.tf, WALL_BUCKETS);
+      if (bk) s.walls.update(a.id, { asks: bk.asks, bids: bk.bids }, now());
+      emit(s);
+    } catch {
+      /* échec REST : on garde le dernier carnet profond jusqu'à DEPTH_MAX_AGE_MS, puis repli sur le WebSocket */
+    }
+  }
+
   function teardown(): void {
     if (!st) return;
     st.ac.abort();
     if (st.timer) clearInterval(st.timer);
+    if (st.depthTimer) clearInterval(st.depthTimer);
     clearTimeout(pending);
     pending = undefined;
     for (const u of st.unsubs) {
@@ -640,10 +670,13 @@ export function createHub(deps: HubDeps = {}): Hub {
         liqEvents: [],
         liqFeed: [],
         walls: new WallTracker(),
+        deep: null,
+        deepVenue: null,
         etf: null,
         stats: new Map(),
         unsubs: [],
       };
+      s.deepVenue = depthMs > 0 ? (adapters.find((x) => x.depth && x.symbol(asset) !== null)?.id ?? null) : null;
       st = s;
       cur = null;
       const onAbort = () => s.ac.abort();
@@ -679,6 +712,7 @@ export function createHub(deps: HubDeps = {}): Hub {
           Promise.all(bars.map(([b, n]) => candleSeries(s, asset, b, n))),
           etfP,
           loadSlow(s),
+          pollDepth(s),
           firstOrTimeout,
         ]);
         if (s.ac.signal.aborted) throw abortError();
@@ -696,6 +730,7 @@ export function createHub(deps: HubDeps = {}): Hub {
         if (tk) s.walls.touch(tk.last);
         s.ready = true;
         cur = build(s);
+        if (s.deepVenue) s.depthTimer = setInterval(() => void pollDepth(s), depthMs);
         if (pollMs > 0) {
           s.timer = setInterval(() => {
             loadSlow(s).then(
