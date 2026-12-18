@@ -1,0 +1,15 @@
+name: API check
+# Détecte un changement silencieux de format des API publiques (échec = notification GitHub par e-mail).
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node collector/check-apis.mjs

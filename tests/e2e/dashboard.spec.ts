@@ -94,3 +94,15 @@ test('mobile : pas de débordement horizontal', async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 });
+
+test('coupure réseau : bandeau hors ligne puis reprise sans rechargement', async ({ page, context }) => {
+  await ready(page);
+  const banner = page.getByText('Hors ligne : reprise automatique');
+  await expect(banner).toBeHidden();
+  await context.setOffline(true);
+  await expect(banner).toBeVisible();
+  await context.setOffline(false);
+  await expect(banner).toBeHidden();
+  // la vue se recharge : le biais redevient calculé
+  await expect(page.getByRole('status', { name: /Biais du timeframe 1h : (?!calcul)/ })).toBeVisible({ timeout: 15_000 });
+});
