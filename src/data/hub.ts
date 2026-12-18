@@ -64,6 +64,9 @@ const FAIL_WINDOW_MS = 5 * 60_000;
 const WALL_KEEP_MS = 30 * 60_000;
 /** Au-delà, le carnet profond est jugé périmé (échecs REST) et on retombe sur le flux WebSocket. */
 const DEPTH_MAX_AGE_MS = 40_000;
+/** Murs du carnet profond : au moins 1,8× la médiane des tranches (un carnet regroupé est plus plat), 4 par côté au plus. */
+const DEEP_WALL_RATIO = 1.8;
+const DEEP_WALL_MAX = 4;
 
 // ---------- utilitaires purs (exportés pour les tests) ----------
 
@@ -139,24 +142,32 @@ export function alignSeries(series: { t: number; x: number }[][]): Row[] {
 }
 
 /** Détecte les murs d'un côté du carnet : niveau ≥ 3× la médiane des niveaux. */
-export function detectWallLevels(levels: BookLevel[]): BookLevel[] {
+export function detectWallLevels(levels: BookLevel[], ratio = 3, max = Infinity): BookLevel[] {
   if (levels.length < 5) return [];
   const sorted = levels.map((l) => l.usd).sort((a, b) => a - b);
   const med = sorted[Math.floor(sorted.length / 2)]!;
   if (!(med > 0)) return [];
-  return levels.filter((l) => l.usd >= 3 * med);
+  const w = levels.filter((l) => l.usd >= ratio * med);
+  return w.length <= max ? w : [...w].sort((a, b) => b.usd - a.usd).slice(0, max);
 }
 
 /** Suivi des murs : apparition (startT), disparition (endT), contact du prix (touched), score z. */
 export class WallTracker {
   private walls = new Map<string, Wall>();
 
-  update(venue: Venue, book: { asks: BookLevel[]; bids: BookLevel[] }, now: number): void {
+  /** `ratio`/`max` : seuil (× médiane) et nombre maximal de murs par côté ; défaut 3× la médiane, sans plafond. */
+  update(
+    venue: Venue,
+    book: { asks: BookLevel[]; bids: BookLevel[] },
+    now: number,
+    ratio = 3,
+    max = Infinity,
+  ): void {
     for (const [side, levels] of [
       ['ask', book.asks],
       ['bid', book.bids],
     ] as const) {
-      const found = new Map(detectWallLevels(levels).map((l) => [l.price, l.usd]));
+      const found = new Map(detectWallLevels(levels, ratio, max).map((l) => [l.price, l.usd]));
       for (const [key, w] of this.walls) {
         if (w.venue === venue && w.side === side && w.endT === undefined && !found.has(w.price)) {
           this.walls.set(key, { ...w, endT: now });
@@ -624,7 +635,7 @@ export function createHub(deps: HubDeps = {}): Hub {
       if (st !== s || s.ac.signal.aborted) return;
       s.deep = { asks: b.asks, bids: b.bids, t: now() };
       const bk = bucketBook(s.deep, s.tf, WALL_BUCKETS);
-      if (bk) s.walls.update(a.id, { asks: bk.asks, bids: bk.bids }, now());
+      if (bk) s.walls.update(a.id, { asks: bk.asks, bids: bk.bids }, now(), DEEP_WALL_RATIO, DEEP_WALL_MAX);
       emit(s);
     } catch {
       /* échec REST : on garde le dernier carnet profond jusqu'à DEPTH_MAX_AGE_MS, puis repli sur le WebSocket */

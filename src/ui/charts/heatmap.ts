@@ -107,9 +107,11 @@ export function drawHeatmap(
 
   for (const k of o.walls) {
     if (k.price < lo || k.price > hi) continue;
-    const a = Math.max(idx(k.startT), i0);
+    let a = Math.max(idx(k.startT), i0);
     const b = Math.min(idx(k.endT ?? o.now) + 1, n);
     if (b <= a) continue;
+    // Carnet profond : un mur récent reste lisible (largeur minimale ≈ 8 % de la zone de tracé).
+    if (o.coverage !== undefined && k.endT === undefined) a = Math.min(a, b - V * 0.08);
     const hot = o.hovered === k;
     const x0 = ((a - s) / V) * pw;
     const ww = ((b - a) / V) * pw;

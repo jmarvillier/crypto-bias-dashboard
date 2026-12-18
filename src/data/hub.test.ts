@@ -185,6 +185,17 @@ describe('utilitaires', () => {
   });
 });
 
+describe('detectWallLevels (seuil et plafond)', () => {
+  const lv = [1, 1, 1, 1, 2, 2.5, 3].map((u, i) => ({ price: 100 + i, usd: u }));
+  it('seuil relatif à la médiane', () => {
+    expect(detectWallLevels(lv).length).toBe(1); // ≥ 3 × 1
+    expect(detectWallLevels(lv, 1.8).length).toBe(3);
+  });
+  it('plafonne au plus gros', () => {
+    expect(detectWallLevels(lv, 1.8, 2).map((l) => l.usd)).toEqual([3, 2.5]);
+  });
+});
+
 describe('carnet profond', () => {
   const deep = () => ({
     asks: Array.from({ length: 400 }, (_, i) => ({ price: 100.005 + i * 0.01, usd: i === 10 ? 9e6 : 1e5 })),
