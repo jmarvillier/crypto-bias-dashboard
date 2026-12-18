@@ -1,4 +1,4 @@
-/** Zone de biais : bloc des notes (verdict du timeframe, 3 sous-scores, 8 notes) PUIS barre bear / neutre / bull. */
+/** Zone de biais : bloc des notes (verdict du timeframe, 3 sous-scores, 8 notes) (la barre bear/neutre/bull a été retirée : redondante avec les notes). */
 import type { BiasResult, CardId, ScoreResult, TF } from '@/core/types';
 import { CARD_NAMES, FAMILY_NAMES, fmtSigned, renderStars, scoreAria, TONE_GLYPH, toneOfNet } from './format';
 
@@ -13,14 +13,6 @@ export interface BiasView {
 export interface BiasBar {
   el: HTMLElement;
   update(v: BiasView): void;
-}
-
-function seg(w: number, bg: string, text: string): HTMLElement {
-  const i = document.createElement('i');
-  i.style.width = `${w}%`;
-  i.style.background = bg;
-  i.textContent = w > 32 ? text : w > 8 ? text.split('%')[0] + '%' : '';
-  return i;
 }
 
 export function createBiasBar(): BiasBar {
@@ -86,23 +78,7 @@ export function createBiasBar(): BiasBar {
       }
       notes.append(vd, fams, grid);
 
-      const bar = document.createElement('div');
-      bar.className = 'bar';
-      bar.setAttribute('role', 'img');
-      if (bias) {
-        bar.title = 'étoiles baissières / non allumées (neutre) / haussières';
-        bar.setAttribute(
-          'aria-label',
-          `${bias.bear.toFixed(0)} % baissier, ${bias.neutral.toFixed(0)} % neutre, ${bias.bull.toFixed(0)} % haussier`,
-        );
-        bar.append(
-          seg(bias.bear, '#ef5350', `${bias.bear.toFixed(0)}% baissier`),
-          seg(bias.neutral, '#cfd6e2', `${bias.neutral.toFixed(0)}% neutre`),
-          seg(bias.bull, '#26a69a', `${bias.bull.toFixed(0)}% haussier`),
-        );
-      } else bar.setAttribute('aria-label', 'Biais en cours de calcul');
-
-      el.replaceChildren(notes, bar);
+      el.replaceChildren(notes);
     },
   };
 }

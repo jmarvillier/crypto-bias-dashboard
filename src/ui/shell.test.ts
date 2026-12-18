@@ -69,7 +69,7 @@ describe('header', () => {
 });
 
 describe('biasbar / reading', () => {
-  it('notes puis barre ; texte via DOM', () => {
+  it('bloc des notes ; texte via DOM', () => {
     const b = createBiasBar();
     b.update({
       tf: '1h',
@@ -77,7 +77,7 @@ describe('biasbar / reading', () => {
       scores: { price: { s: 3, why: '', inputs: {} }, etf: { s: null, why: '', inputs: {} } },
     });
     expect(b.el.firstElementChild!.className).toBe('notes');
-    expect(b.el.lastElementChild!.className).toBe('bar');
+    expect(b.el.querySelector('.bar')).toBeNull();
     expect(b.el.querySelectorAll('.ncards > div').length).toBe(8);
     expect(b.el.textContent).toContain('Biais 1h');
     expect(b.el.textContent).toContain('+26 / 100');
