@@ -29,7 +29,6 @@ npm run test:e2e     # Playwright (Chromium), build de production en ?sim=1, ave
 - Bybit n'a pas de bougies 3D : le tunnel 3D se rabat sur une autre bourse.
 - Liquidations, murs du carnet : enregistrés à partir de l'ouverture de la page (pas d'historique).
 - Flux ETF : collectés par `.github/workflows/collect-etf.yml` (voir ci-dessous) ; sans collecte la carte affiche « n/a ».
-- Les tunnels et pivots n'ont pas encore été calibrés contre TradingView (SPEC_TECHNIQUE §5.6) : la courbe médiane = EMA 169 reste à valider.
 
 ## Déploiement
 GitHub Pages via `.github/workflows/deploy.yml` (push sur `main`). La CSP est injectée au build (`vite.config.ts`).
