@@ -7,6 +7,10 @@ import { drawHeatmap, fmtPrice, hitTest, wallInfo, type WallHit } from '@/ui/cha
 const RED = '#ef5350';
 const GREEN = '#26a69a';
 const LEVELS = 8;
+/** Rafraîchissement du carnet (heatmap + DOM) : au plus une fois par REFRESH_MS, pour que l'écran ne « vibre » pas. */
+const REFRESH_MS = 2000;
+/** Hauteur réservée du DOM : 2×8 lignes de 16 px + ligne du milieu, pour éviter tout saut de mise en page. */
+const DOM_HEIGHT = 2 * LEVELS * 16 + 34;
 
 const INFO =
   'Photographie de la liquidité passive (ordres limites en attente).\n' +
@@ -33,6 +37,8 @@ export function createBookCard(): Card {
   let empty: HTMLDivElement;
   let hits: WallHit[] = [];
   let hovered: Wall | null = null;
+  let lastRefresh = 0;
+  let lastKey = '';
 
   function draw(): void {
     if (!canvas || !ctx) return;
@@ -174,7 +180,10 @@ export function createBookCard(): Card {
         'position:absolute;display:none;pointer-events:none;z-index:5;background:#0f141b;border:1px solid #2a3340;border-radius:6px;padding:6px 8px;font-size:11.5px;line-height:1.45;max-width:260px;color:#e8edf5',
       );
       cw.append(canvas, tip);
-      dom = el('div', 'font-size:11.5px;font-variant-numeric:tabular-nums;margin-top:6px');
+      dom = el(
+        'div',
+        `font-size:11.5px;font-variant-numeric:tabular-nums;margin-top:6px;min-height:${DOM_HEIGHT}px`,
+      );
       empty = el(
         'div',
         'display:none;margin-top:6px;font-size:12px;color:#7d8798;text-align:center',
@@ -194,6 +203,12 @@ export function createBookCard(): Card {
           ) ?? null;
         if (!hovered) hideTip();
       }
+      // Throttle : on ne redessine que toutes les REFRESH_MS, ou tout de suite si l'actif / timeframe change.
+      const key = `${c.asset}|${c.tf}`;
+      const t = Date.now();
+      if (key === lastKey && t - lastRefresh < REFRESH_MS) return;
+      lastKey = key;
+      lastRefresh = t;
       draw();
       renderDom();
     },

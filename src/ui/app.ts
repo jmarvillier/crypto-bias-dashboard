@@ -5,7 +5,7 @@
  * - cartes visibles seulement (IntersectionObserver) ; persistance + hash ; alertes + notifications navigateur.
  */
 import { ASSET_LIST } from '@/config/assets';
-import { createAlertTracker, scoreAll, type ScoreOutput } from '@/core/scoring';
+import { createAlertTracker, createSmoother, scoreAll, type ScoreOutput } from '@/core/scoring';
 import type { AlertEvent, Asset, CardId, TF } from '@/core/types';
 import type { Hub } from '@/data/types';
 import { loadPersisted, savePersisted } from '@/store/persist';
@@ -77,6 +77,7 @@ const isTf = (t: unknown): t is TF => TF_LIST.includes(t as TF);
 export function mountApp(root: HTMLElement, deps: AppDeps): { destroy(): void } {
   const { hub, store, cards } = deps;
   const tracker = createAlertTracker();
+  const smoother = createSmoother();
 
   // ── DOM ────────────────────────────────────────────────────────────────────────────────────────
   root.textContent = '';
@@ -168,6 +169,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps): { destroy(): void } 
       latest = null;
       lastOut = null;
       needReset = true;
+      smoother.reset();
       store.set({ asset, tf, snapshot: null, scores: {}, alerts: {}, bias: null });
       syncHash(asset, tf);
       markAllDirty();
@@ -195,7 +197,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps): { destroy(): void } 
     const st = store.get();
     let out: ScoreOutput;
     try {
-      out = scoreAll(latest, st.tf, st.cfg);
+      out = smoother.apply(scoreAll(latest, st.tf, st.cfg), st.tf, Date.now());
     } catch (e) {
       console.error('scoring', e);
       return;

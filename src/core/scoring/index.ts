@@ -20,6 +20,7 @@ export interface ScoreOutput {
 
 export type { ScoreDeps } from './deps';
 export { createAlertTracker, type AlertTracker } from './alerts';
+export { createSmoother, type Smoother } from './smooth';
 
 /** Fonction pure. `deps` permet d'injecter les calculs (tests). */
 export function scoreAll(
