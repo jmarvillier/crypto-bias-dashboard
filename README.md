@@ -17,6 +17,7 @@ npm ci
 npm run dev          # http://localhost:5173/crypto-bias-dashboard/        (données réelles)
                      # http://localhost:5173/crypto-bias-dashboard/?sim=1  (données simulées, hors ligne)
 npm run lint && npm run typecheck && npm test && npm run build
+npm run test:e2e     # Playwright (Chromium), build de production en ?sim=1, avec CSP
 ```
 
 ## Architecture

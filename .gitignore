@@ -5,3 +5,5 @@ dist/
 .DS_Store
 coverage/
 .claude/worktrees/
+test-results/
+playwright-report/
