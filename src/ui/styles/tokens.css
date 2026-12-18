@@ -1,3 +1,87 @@
-/* STUB (unité 9) : tokens du prototype (couleurs, rayons, typographies). */
-:root { color-scheme: dark; }
-body { margin: 0; background: #0b0e14; color: #e8edf5; font-family: system-ui, sans-serif; }
+/* Tokens du prototype (docs/prototype/index.html) : couleurs, rayons, typographie, ombres. */
+:root {
+  color-scheme: dark;
+  --bg: #0b0e13;
+  --card: #12161d;
+  --line: #1f2630;
+  --tx: #d5dbe5;
+  --mut: #7d8798;
+  --up: #26a69a;
+  --dn: #ef5350;
+  --yl: #f2c94c;
+  --bl: #4c9ffe;
+  --pu: #a06bff;
+  --inset: #0e1217;
+  --pop: #1b212b;
+  --pop-line: #33404f;
+  --soft-line: #3a4452;
+  --neutral: #e8edf5;
+  --r-xs: 3px;
+  --r-sm: 5px;
+  --r: 6px;
+  --r-md: 8px;
+  --r-pill: 12px;
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --font: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --fs-base: 13px;
+  --z-header: 5;
+  --z-pop: 50;
+  --z-overlay: 90;
+  --z-fs: 100;
+  --z-tip: 200;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--tx);
+  font: var(--fs-base) / 1.4 var(--font);
+}
+:focus-visible {
+  outline: 2px solid var(--bl);
+  outline-offset: 2px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.up {
+  color: var(--up);
+}
+.dn {
+  color: var(--dn);
+}
+.neu {
+  color: var(--mut);
+}
+.tone-up {
+  color: var(--up);
+}
+.tone-dn {
+  color: var(--dn);
+}
+.tone-neu {
+  color: var(--neutral);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

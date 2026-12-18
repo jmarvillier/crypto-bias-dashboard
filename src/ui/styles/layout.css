@@ -1,1 +1,169 @@
-/* STUB (unité 9) */
+/* Cadre de page : en-tête sticky, zone de biais, lecture rapide, grille 12 colonnes, pied. */
+.skip-link {
+  position: absolute;
+  left: -999px;
+  top: 0;
+  background: var(--card);
+  color: var(--tx);
+  padding: 6px 10px;
+  z-index: 300;
+}
+.skip-link:focus {
+  left: 8px;
+  top: 8px;
+}
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: var(--z-header);
+}
+.hleft {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+}
+.hright {
+  margin-left: auto;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+/* Écran étroit : le groupe de droite passe à la ligne sous le groupe de gauche. */
+@media (max-width: 760px) {
+  .hright {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}
+.banner {
+  margin: 8px 16px 0;
+  padding: 7px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid #6b4e0a;
+  background: #2a2008;
+  color: var(--yl);
+  font-size: 12px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.banner[hidden] {
+  display: none;
+}
+.banner.err {
+  border-color: #7a2f2d;
+  background: #2a1212;
+  color: #ff9a97;
+}
+.bias {
+  display: flex;
+  gap: 10px;
+  padding: 10px 16px 0;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+#reading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px 0;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px 16px;
+}
+.s4 {
+  grid-column: span 4;
+}
+.s6 {
+  grid-column: span 6;
+}
+.s8 {
+  grid-column: span 8;
+}
+.s12 {
+  grid-column: span 12;
+}
+@media (max-width: 1100px) {
+  .s4,
+  .s6 {
+    grid-column: span 6;
+  }
+  .s8,
+  .s12 {
+    grid-column: span 12;
+  }
+}
+@media (max-width: 700px) {
+  .s4,
+  .s6,
+  .s8,
+  .s12 {
+    grid-column: span 12;
+  }
+  .app-header,
+  .bias,
+  #reading,
+  .grid {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}
+footer.app-footer {
+  padding: 6px 16px 28px;
+  color: var(--mut);
+  font-size: 12px;
+}
+footer.app-footer table {
+  border-collapse: collapse;
+  margin-top: 8px;
+  width: 100%;
+  max-width: 1100px;
+}
+footer.app-footer td,
+footer.app-footer th {
+  border-bottom: 1px solid var(--line);
+  padding: 4px 8px;
+  text-align: left;
+  font-weight: 400;
+  vertical-align: top;
+}
+footer.app-footer th {
+  color: var(--tx);
+  font-weight: 600;
+}
+footer.app-footer .disclaimer {
+  margin: 12px 0 0;
+  color: var(--tx);
+}
+.table-wrap {
+  overflow-x: auto;
+}
+
+/* Écran étroit : les fenêtres flottantes s'alignent sur toute la largeur du groupe de droite (jamais hors écran). */
+@media (max-width: 760px) {
+  .hright {
+    position: relative;
+  }
+  .hright .srcs,
+  .hright .alctl {
+    position: static;
+  }
+  .hright .pop {
+    left: 0;
+    right: 0;
+    width: auto;
+    white-space: normal;
+  }
+}
