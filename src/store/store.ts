@@ -1,6 +1,7 @@
-// STUB (unité 8) : store typé minimal.
+/** Store minimal typé : état + abonnements. */
 import { defaultConfig } from '@/config/defaults';
 import type { AppState, Listener, Store } from './types';
+
 export function createStore(initial?: Partial<AppState>): Store {
   let s: AppState = {
     asset: 'BTC',
@@ -19,12 +20,22 @@ export function createStore(initial?: Partial<AppState>): Store {
   return {
     get: () => s,
     set(p) {
+      const keys = Object.keys(p) as (keyof AppState)[];
+      if (keys.every((k) => Object.is(s[k], p[k]))) return;
       s = { ...s, ...p };
-      subs.forEach((f) => f(s));
+      for (const f of [...subs]) {
+        try {
+          f(s);
+        } catch (e) {
+          console.error('store: listener en erreur', e);
+        }
+      }
     },
     subscribe(f) {
       subs.add(f);
-      return () => subs.delete(f);
+      return () => {
+        subs.delete(f);
+      };
     },
   };
 }
