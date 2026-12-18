@@ -1,0 +1,4 @@
+[
+{"topic":"orderbook.50.BTCUSDT","type":"snapshot","ts":1000,"data":{"s":"BTCUSDT","b":[["99","2"],["98","1"]],"a":[["101","3"],["102","1"]],"u":1,"seq":1}},
+{"topic":"orderbook.50.BTCUSDT","type":"delta","ts":1010,"data":{"s":"BTCUSDT","b":[["99","0"],["99.5","4"]],"a":[["101","5"]],"u":2,"seq":2}}
+]
