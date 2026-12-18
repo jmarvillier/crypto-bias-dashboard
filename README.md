@@ -28,8 +28,18 @@ npm run test:e2e     # Playwright (Chromium), build de production en ?sim=1, ave
 - Le prix, le funding et les bougies viennent d'OKX en priorité, avec repli sur Binance puis Bybit. L'OI et le ratio L/S viennent de Binance et Bybit : l'endpoint Rubik d'OKX n'envoie pas d'en-tête CORS (activable via `createOkxAdapter({ rubik: true })` derrière un proxy).
 - Bybit n'a pas de bougies 3D : le tunnel 3D se rabat sur une autre bourse.
 - Liquidations, murs du carnet : enregistrés à partir de l'ouverture de la page (pas d'historique).
-- Flux ETF : nécessite un JSON collecté (`data/etf/btc.json`, `eth.json`), prévu en v1.1 ; sinon la carte affiche « n/a ».
+- Flux ETF : collectés par `.github/workflows/collect-etf.yml` (voir ci-dessous) ; sans collecte la carte affiche « n/a ».
 - Les tunnels et pivots n'ont pas encore été calibrés contre TradingView (SPEC_TECHNIQUE §5.6) : la courbe médiane = EMA 169 reste à valider.
 
 ## Déploiement
 GitHub Pages via `.github/workflows/deploy.yml` (push sur `main`). La CSP est injectée au build (`vite.config.ts`).
+
+## Collecteur ETF
+Farside (protégé par un contrôle anti-robot Cloudflare) n'est pas utilisable. Le collecteur interroge l'**API SoSoValue v2** (`POST /openapi/v2/etf/historicalInflowChart`, types `us-btc-spot` / `us-eth-spot`) chaque jour et publie `etf/btc.json` et `etf/eth.json` sur la branche orpheline `data`, lue par le site via `raw.githubusercontent.com`.
+
+Activation (une fois) :
+1. Obtenir une clé d'API auprès de SoSoValue (demande d'accès par e-mail, cf. leur documentation).
+2. Dépôt GitHub → *Settings → Secrets and variables → Actions* → secret **`SOSOVALUE_API_KEY`**.
+3. *Actions → Collect ETF flows → Run workflow*. Le job échoue bruyamment si le format de réponse diffère de celui attendu (`collector/etf.mjs`, non vérifié sans clé) : ajuster alors le parseur.
+
+Sans clé, le job est ignoré (avertissement) et la carte reste « n/a ».

@@ -7,7 +7,7 @@ import { ETF_ASSETS } from '@/config/assets';
 import type { Asset } from '@/core/types';
 
 export interface EtfOptions {
-  /** URL de base des JSON collectés (défaut : `<BASE_URL>data/etf`). Fichier : `<baseUrl>/<asset>.json`. */
+  /** URL de base des JSON collectés (défaut : branche `data` du dépôt). Fichier : `<baseUrl>/<asset>.json`. */
   baseUrl?: string;
   /** Âge maximal accepté (ms). Défaut 4 jours (week-end + jour férié). */
   maxAgeMs?: number;

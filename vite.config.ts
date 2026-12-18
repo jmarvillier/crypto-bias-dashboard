@@ -16,6 +16,7 @@ const CSP = [
       'wss://fstream.binance.com',
       'https://api.bybit.com',
       'wss://stream.bybit.com',
+      'https://raw.githubusercontent.com', // flux ETF collectés (branche data)
     ].join(' '),
   "base-uri 'self'",
   "form-action 'none'",

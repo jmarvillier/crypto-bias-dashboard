@@ -15,6 +15,11 @@ export default tseslint.config(
     },
   },
   {
+    // collector/ : scripts Node (exécutés par GitHub Actions)
+    files: ['collector/**/*.mjs'],
+    languageOptions: { globals: { fetch: 'readonly', process: 'readonly', console: 'readonly' } },
+  },
+  {
     // core/ : pas de réseau ni de DOM
     files: ['src/core/**/*.ts'],
     rules: {

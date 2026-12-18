@@ -1,0 +1,46 @@
+name: Collect ETF flows
+# Écrit etf/btc.json et etf/eth.json sur la branche orpheline `data` (lue par le site via raw.githubusercontent.com).
+# Nécessite le secret SOSOVALUE_API_KEY ; sans lui le job ne fait rien (avertissement, pas d'échec).
+on:
+  schedule:
+    - cron: '30 4 * * *' # après la clôture US de la veille (données publiées J-1)
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: collect-etf
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Collecte
+        env:
+          SOSOVALUE_API_KEY: ${{ secrets.SOSOVALUE_API_KEY }}
+        run: node collector/etf.mjs "$RUNNER_TEMP/etf"
+      - name: Publier sur la branche data
+        run: |
+          shopt -s nullglob
+          files=("$RUNNER_TEMP"/etf/*.json)
+          if [ ${#files[@]} -eq 0 ]; then echo "Rien à publier."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+            git fetch origin data
+            git checkout -B data origin/data
+          else
+            git checkout --orphan data
+            git rm -rf --quiet .
+          fi
+          mkdir -p etf
+          cp "${files[@]}" etf/
+          git add etf
+          if git diff --cached --quiet; then echo "Pas de changement."; exit 0; fi
+          git commit -m "data(etf): flux du $(date -u +%F)"
+          git push origin data
