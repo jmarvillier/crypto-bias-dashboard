@@ -115,7 +115,7 @@ Conventions : prix en nombre flottant, tailles en **USD notionnel** partout (con
 - **`popover.ts`** : gestionnaire unique des fenêtres flottantes (panneau d'alertes, liste des sources). Règles : fermeture par clic en dehors (écouteur `click` global avec `stopPropagation` sur le déclencheur et le contenu), touche Échap (écouteur en phase de capture, prioritaire sur la fermeture du plein écran) et nouveau clic sur le déclencheur ; `aria-expanded` sur le bouton, retour du focus au déclencheur à la fermeture ; fermeture automatique à l'ouverture d'une carte en plein écran.
 - **`fullscreen.ts`** : classe `fs` sur la carte + voile, blocage du défilement de la page, redessin des canvases (`requestAnimationFrame`) à l'ouverture et à la fermeture ; Échap ferme d'abord les fenêtres flottantes puis le plein écran.
 - **`header.ts`** : pastille de biais alimentée par le résultat de `scoreAll(snapshot, tf)` (verdict, score) ; le groupe de droite (badge, sources, alertes, notifications) passe à la ligne sur écran étroit ; en-tête `position: sticky`.
-- **`biasbar.ts`** : rend dans l'ordre le bloc des notes (verdict, sous-scores des familles, 8 notes) (la barre de progression bear/neutre/bull a été retirée : redondante).
+- **`biasbar.ts`** : rend dans l'ordre le bloc des notes (verdict, sous-scores des familles, 8 notes) puis la barre de progression pleine largeur.
 
 ### 3.4 Interface d'un adaptateur de bourse
 
