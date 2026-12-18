@@ -1,7 +1,13 @@
-// STUB (unité 3) : renvoie des notes neutres. Garder les signatures.
-import type { AlertEvent, Asset, BiasResult, CardId, ScoreResult, TF } from '@/core/types';
+import type { CardId, ScoreResult, TF, BiasResult } from '@/core/types';
 import type { Config, Snapshot } from '@/store/types';
+import { computeAlerts } from './alerts';
+import { computeBias } from './bias';
+import { type ScoreDeps, defaultDeps } from './deps';
+import { allRules, buildCtx } from './rules';
+import { buildReading } from './reading';
+
 export const CARD_IDS: CardId[] = ['price', 'book', 'funding', 'oi', 'ls', 'liq', 'basis', 'etf'];
+
 export interface ScoreOutput {
   scores: Record<CardId, ScoreResult>;
   alerts: Record<CardId, boolean>;
@@ -11,41 +17,21 @@ export interface ScoreOutput {
   /** Phrases de la « lecture rapide » par carte. */
   reading: Record<CardId, { text: string; sign: -1 | 0 | 1 }>;
 }
+
+export type { ScoreDeps } from './deps';
+export { createAlertTracker, type AlertTracker } from './alerts';
+
 /** Fonction pure. `deps` permet d'injecter les calculs (tests). */
-export function scoreAll(_snapshot: Snapshot, tf: TF, _cfg: Config): ScoreOutput {
-  const neutral = (): ScoreResult => ({ s: 0, why: 'stub', inputs: {} });
-  const scores = {} as Record<CardId, ScoreResult>;
+export function scoreAll(
+  snapshot: Snapshot,
+  tf: TF,
+  cfg: Config,
+  deps: Partial<ScoreDeps> = {},
+): ScoreOutput {
+  const ctx = buildCtx(snapshot, tf, cfg, { ...defaultDeps, ...deps });
+  const scores = allRules(ctx);
+  const alertTexts = computeAlerts(ctx);
   const alerts = {} as Record<CardId, boolean>;
-  const reading = {} as ScoreOutput['reading'];
-  for (const id of CARD_IDS) {
-    scores[id] = neutral();
-    alerts[id] = false;
-    reading[id] = { text: id, sign: 0 };
-  }
-  const fam = { net: 0, bull: 0, bear: 0 };
-  return {
-    scores,
-    alerts,
-    alertTexts: {},
-    reading,
-    bias: {
-      tf,
-      bull: 0,
-      bear: 0,
-      neutral: 100,
-      net: 0,
-      verdict: 'Neutre',
-      families: { trend: fam, pos: fam, flow: fam },
-    },
-  };
-}
-/** Détection de fronts faux→vrai par (actif, tf, carte) ; journal borné à 20. */
-export interface AlertTracker {
-  update(asset: Asset, tf: TF, out: ScoreOutput, now: number): AlertEvent[];
-  /** Réinitialise l'état de front sans déclencher d'alerte (changement d'actif/tf). */
-  reset(asset: Asset, tf: TF, out: ScoreOutput): void;
-  log(): AlertEvent[];
-}
-export function createAlertTracker(): AlertTracker {
-  return { update: () => [], reset: () => {}, log: () => [] };
+  for (const id of CARD_IDS) alerts[id] = alertTexts[id] !== undefined;
+  return { scores, alerts, alertTexts, bias: computeBias(scores, tf), reading: buildReading(ctx, scores) };
 }
