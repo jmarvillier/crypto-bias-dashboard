@@ -37,11 +37,14 @@ export function tunnelArrow(z: Tunnel | null | undefined, close: number, n: numb
 }
 
 /** Extrêmes (dernière bougie) des tunnels utilisables, pour l'échelle automatique. */
-export function tunnelExtent(tunnels: readonly (Tunnel | null)[], n: number): number[] {
+export function tunnelExtent(tunnels: readonly (Tunnel | null)[], n: number, from = n - 1, to = n): number[] {
   const out: number[] = [];
   for (const z of tunnels) {
     if (!tunnelUsable(z, n)) continue;
-    out.push(z.lo[n - 1]!, z.hi[n - 1]!);
+    // Sur la fenêtre visible [from, to) : sinon un tunnel lointain écrase les bougies.
+    for (let i = Math.max(0, from); i < Math.min(n, to); i++) {
+      if (Number.isFinite(z.lo[i]) && Number.isFinite(z.hi[i])) out.push(z.lo[i]!, z.hi[i]!);
+    }
   }
   return out;
 }
@@ -61,13 +64,13 @@ export function drawTunnels(
       notReady.push(`${t.tf} tunnel : historique insuffisant`);
       return;
     }
-    bandPath(x, z.lo, z.hi, g.X, g.Y, g.s, g.n, hexA(t.c, t.op));
-    linePath(x, z.lo, g.X, g.Y, g.s, g.n, hexA(t.c, 0.9), 1);
-    linePath(x, z.hi, g.X, g.Y, g.s, g.n, hexA(t.c, 0.9), 1);
+    bandPath(x, z.lo, z.hi, g.X, g.Y, g.s, g.end, hexA(t.c, t.op));
+    linePath(x, z.lo, g.X, g.Y, g.s, g.end, hexA(t.c, 0.9), 1);
+    linePath(x, z.hi, g.X, g.Y, g.s, g.end, hexA(t.c, 0.9), 1);
     x.setLineDash([3, 3]);
-    linePath(x, z.mid, g.X, g.Y, g.s, g.n, hexA(t.c, 0.55), 1);
+    linePath(x, z.mid, g.X, g.Y, g.s, g.end, hexA(t.c, 0.55), 1);
     x.setLineDash([]);
-    const m = z.mid[g.n - 1]!;
+    const m = z.mid[Math.max(0, g.end - 1)]!;
     if (!Number.isFinite(m)) return;
     const ym = g.Y(m);
     if (m > g.hi) off.up.push({ label: `${t.tf} tunnel`, price: m, color: t.c });
