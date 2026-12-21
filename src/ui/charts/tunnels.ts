@@ -1,5 +1,5 @@
 /**
- * Rendu des tunnels Vegas MTF (fond semi-transparent entre lo et hi, courbes lo / mid / hi, étiquette TF au bord droit).
+ * Rendu des tunnels Vegas MTF (fond semi-transparent entre lo et hi, courbes lo / mid / hi, sans étiquette TF sur le graphique).
  * Pures vis-à-vis du canvas passé en paramètre. Un tunnel `ready:false` n'est JAMAIS tracé.
  */
 import type { Tunnel } from '@/core/types';
@@ -72,11 +72,8 @@ export function drawTunnels(
     x.setLineDash([]);
     const m = z.mid[Math.max(0, g.end - 1)]!;
     if (!Number.isFinite(m)) return;
-    const ym = g.Y(m);
     if (m > g.hi) off.up.push({ label: `${t.tf} tunnel`, price: m, color: t.c });
     else if (m < g.lo) off.dn.push({ label: `${t.tf} tunnel`, price: m, color: t.c });
-    else if (ym > 8 && ym < g.ph - 4)
-      txt(x, t.tf, g.pw - 4, ym - 3, lite(t.c), 'right', 'bold 10px system-ui');
   });
   return { off, notReady };
 }
