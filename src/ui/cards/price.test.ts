@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { defaultConfig } from '@/config/defaults';
 import { simSnapshot } from '@/data/sim';
-import { createPriceCard } from './price';
+import { clampView, createPriceCard, VIEW } from './price';
 import type { CardContext } from './card';
 
 function ctxOf(patch = vi.fn()): CardContext {
@@ -63,5 +63,25 @@ describe('carte Prix', () => {
     sel.dispatchEvent(new Event('change'));
     patch.mock.calls[1]![0](cfg);
     expect(cfg.tun[0]!.tf).toBe('4h');
+  });
+});
+
+describe('fenêtre visible', () => {
+  it('clampView borne le zoom et le déplacement', () => {
+    expect(clampView({ view: 5, pad: 0 }, 500).view).toBe(15);
+    expect(clampView({ view: 99999, pad: 0 }, 500).view).toBe(512);
+    expect(clampView({ view: VIEW, pad: -9999 }, 500).pad).toBe(VIEW - 500);
+    expect(clampView({ view: VIEW, pad: 9999 }, 500).pad).toBe(VIEW / 2);
+  });
+  it('la molette zoome sans erreur', () => {
+    const card = createPriceCard();
+    const host = document.createElement('div');
+    document.body.append(host);
+    card.mount(host);
+    card.update(ctxOf());
+    const cw = host.querySelector('.pc-cw') as HTMLElement;
+    cw.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, clientX: 10, cancelable: true }));
+    cw.dispatchEvent(new MouseEvent('dblclick'));
+    card.destroy?.();
   });
 });

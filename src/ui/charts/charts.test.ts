@@ -108,3 +108,19 @@ describe('candles', () => {
     expect(priceRange(C, 0, 5, [200])[1]).toBeGreaterThan(200);
   });
 });
+
+describe('fenêtre déplaçable / zoomable', () => {
+  it('makeGeo : marge à droite et fenêtre reculée', () => {
+    const g = makeGeo(458, 300, 300, 100, 0, 1, 312);
+    expect(g.s).toBe(212);
+    expect(g.end).toBe(300);
+    expect(g.X(299)).toBeLessThan(g.pw); // marge vide : la dernière bougie ne touche pas l'axe
+    const back = makeGeo(458, 300, 300, 100, 0, 1, 150);
+    expect(back.s).toBe(50);
+    expect(back.end).toBe(150);
+  });
+  it('tunnelExtent : limité à la fenêtre visible', () => {
+    const z = tun(5, 100);
+    expect(tunnelExtent([z], 5, 3, 5)).toEqual([99, 101, 99, 101]);
+  });
+});

@@ -21,10 +21,12 @@ export interface Geo {
   ph: number;
   /** Hauteur réservée au volume. */
   hv: number;
-  /** Première bougie visible, nombre total de bougies, nombre de bougies visibles. */
+  /** Première bougie visible, nombre total de bougies, nombre de bougies visibles (largeur de fenêtre). */
   s: number;
   n: number;
   V: number;
+  /** Fin (exclue) des bougies à tracer : min(n, bord droit) ; le bord droit peut dépasser n (marge vide). */
+  end: number;
   lo: number;
   hi: number;
   X(i: number): number;
@@ -153,9 +155,24 @@ export function priceRange(
   return [lo - pd, hi + pd];
 }
 
-export function makeGeo(w: number, h: number, n: number, view: number, lo: number, hi: number): Geo {
-  const V = Math.max(1, Math.min(view, n));
-  const s = n - V;
+/**
+ * `right` = indice (fractionnaire) du bord droit de la fenêtre, par défaut n (dernière bougie collée au bord).
+ * Le déplacement (pan) et le zoom ne font que changer `view` et `right`.
+ */
+export function makeGeo(
+  w: number,
+  h: number,
+  n: number,
+  view: number,
+  lo: number,
+  hi: number,
+  right: number = n,
+): Geo {
+  const V = Math.max(1, Math.min(view, Math.max(right, 1)));
+  const s0 = right - V;
+  const s = s0;
+  const first = Math.max(0, Math.floor(s));
+  const end = Math.max(first, Math.min(n, Math.ceil(right)));
   const pw = Math.max(1, w - AXIS_W);
   const hv = h * 0.18;
   const ph = h - hv - 4;
@@ -165,12 +182,13 @@ export function makeGeo(w: number, h: number, n: number, view: number, lo: numbe
     pw,
     ph,
     hv,
-    s,
+    s: first,
     n,
     V,
+    end,
     lo,
     hi,
-    X: (i) => ((i - s + 0.5) / V) * pw,
+    X: (i) => ((i - s0 + 0.5) / V) * pw,
     Y: (v) => ph - ((v - lo) / (hi - lo)) * ph,
   };
 }
@@ -194,7 +212,7 @@ export function drawGrid(x: CanvasRenderingContext2D, g: Geo): void {
 export function drawCandles(x: CanvasRenderingContext2D, g: Geo, C: readonly Candle[]): void {
   const bw = Math.max(1, (g.pw / g.V) * 0.68);
   x.lineWidth = 1;
-  for (let i = g.s; i < g.n; i++) {
+  for (let i = g.s; i < g.end; i++) {
     const k = C[i]!;
     const col = k.c >= k.o ? UP : DOWN;
     x.strokeStyle = col;
@@ -210,10 +228,10 @@ export function drawCandles(x: CanvasRenderingContext2D, g: Geo, C: readonly Can
 /** Volume en bas du graphe principal. */
 export function drawVolume(x: CanvasRenderingContext2D, g: Geo, C: readonly Candle[]): void {
   let mv = 0;
-  for (let i = g.s; i < g.n; i++) mv = Math.max(mv, C[i]!.v);
+  for (let i = g.s; i < g.end; i++) mv = Math.max(mv, C[i]!.v);
   if (mv <= 0) return;
   const bw = Math.max(1, (g.pw / g.V) * 0.68);
-  for (let i = g.s; i < g.n; i++) {
+  for (let i = g.s; i < g.end; i++) {
     const k = C[i]!;
     x.fillStyle = k.c >= k.o ? 'rgba(38,166,154,.45)' : 'rgba(239,83,80,.45)';
     const bh = (k.v / mv) * g.hv;
@@ -244,7 +262,7 @@ export function drawEma(
   e: ArrayLike<number>,
   col = 'rgba(255,255,255,.75)',
 ): void {
-  linePath(x, e, g.X, g.Y, g.s, g.n, col, 1);
+  linePath(x, e, g.X, g.Y, g.s, g.end, col, 1);
 }
 
 export interface MacdData {
@@ -260,15 +278,19 @@ export function drawMacdPane(
   h: number,
   d: MacdData,
   view: number,
+  right?: number,
 ): void {
   x.clearRect(0, 0, w, h);
   const n = d.hist.length;
-  const V = Math.max(1, Math.min(view, n));
-  const s = n - V;
+  const r = right ?? n;
+  const V = Math.max(1, Math.min(view, Math.max(r, 1)));
+  const s0 = r - V;
+  const s = Math.max(0, Math.floor(s0));
+  const e = Math.min(n, Math.ceil(r));
   const pw = Math.max(1, w - AXIS_W);
-  const X = (i: number) => ((i - s + 0.5) / V) * pw;
+  const X = (i: number) => ((i - s0 + 0.5) / V) * pw;
   let m = 0;
-  for (let i = s; i < n; i++) {
+  for (let i = s; i < e; i++) {
     for (const v of [d.hist[i]!, d.macd[i]!, d.signal[i]!])
       if (Number.isFinite(v)) m = Math.max(m, Math.abs(v));
   }
@@ -281,15 +303,15 @@ export function drawMacdPane(
   x.lineTo(pw, h / 2);
   x.stroke();
   const bw = Math.max(1, (pw / V) * 0.6);
-  for (let i = s; i < n; i++) {
+  for (let i = s; i < e; i++) {
     const v = d.hist[i]!;
     if (!Number.isFinite(v)) continue;
     const g = v >= (d.hist[i - 1] ?? 0);
     x.fillStyle = v >= 0 ? (g ? '#26a69a' : '#1c6e66') : g ? '#a33e3c' : '#ef5350';
     x.fillRect(X(i) - bw / 2, Math.min(Y(v), h / 2), bw, Math.abs(Y(v) - h / 2));
   }
-  linePath(x, d.macd, X, Y, s, n, '#4c9ffe');
-  linePath(x, d.signal, X, Y, s, n, '#f2994a');
+  linePath(x, d.macd, X, Y, s, e, '#4c9ffe');
+  linePath(x, d.signal, X, Y, s, e, '#f2994a');
   txt(x, 'MACD 12·26·9', 6, 11, MUTED);
 }
 
@@ -300,16 +322,20 @@ export function drawObvPane(
   h: number,
   obv: readonly number[],
   view: number,
+  right?: number,
 ): void {
   x.clearRect(0, 0, w, h);
   const n = obv.length;
-  const V = Math.max(1, Math.min(view, n));
-  const s = n - V;
+  const r = right ?? n;
+  const V = Math.max(1, Math.min(view, Math.max(r, 1)));
+  const s0 = r - V;
+  const s = Math.max(0, Math.floor(s0));
+  const e = Math.min(n, Math.ceil(r));
   const pw = Math.max(1, w - AXIS_W);
-  const X = (i: number) => ((i - s + 0.5) / V) * pw;
+  const X = (i: number) => ((i - s0 + 0.5) / V) * pw;
   let lo = Infinity;
   let hi = -Infinity;
-  for (let i = s; i < n; i++) {
+  for (let i = s; i < e; i++) {
     const v = obv[i]!;
     if (!Number.isFinite(v)) continue;
     lo = Math.min(lo, v);
@@ -320,6 +346,6 @@ export function drawObvPane(
     hi = 1;
   }
   const Y = (v: number) => h - 4 - ((v - lo) / (hi - lo || 1)) * (h - 10);
-  linePath(x, obv, X, Y, s, n, '#a06bff', 1.2);
+  linePath(x, obv, X, Y, s, e, '#a06bff', 1.2);
   txt(x, 'OBV (CVD en prod. via flux de trades)', 6, 11, MUTED);
 }

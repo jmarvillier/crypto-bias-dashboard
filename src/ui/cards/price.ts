@@ -18,6 +18,7 @@ import {
   drawObvPane,
   drawVolume,
   makeGeo,
+  AXIS_W,
   priceRange,
   txt,
   MUTED,
@@ -27,14 +28,33 @@ import type { OffScreen } from '@/ui/charts/tunnels';
 import { drawPivots, pivotExtent, visibleSegments } from '@/ui/charts/pivots';
 import { createSettingsPanel, type SettingsPanel } from '@/ui/settings/panel';
 
-/** Nombre de bougies visibles (prototype : 150). */
+/** Nombre de bougies visibles par défaut (prototype : 150). */
 export const VIEW = 150;
+const MIN_VIEW = 15;
+const MAX_VIEW = 1000;
+/** Marge vide à droite par défaut (en bougies) : les dernières bougies ne collent plus à l'axe des prix. */
+const RIGHT_PAD = 12;
+
+/** Fenêtre visible : `view` bougies, bord droit = n + pad (pad < 0 : on a reculé dans l'historique). */
+export interface ViewState {
+  view: number;
+  pad: number;
+}
+export function clampView(v: ViewState, n: number): ViewState {
+  const view = Math.max(MIN_VIEW, Math.min(MAX_VIEW, Math.min(v.view, Math.max(n + RIGHT_PAD, MIN_VIEW))));
+  // Le bord droit reste dans [min(view, n), n + view/2] : on ne quitte jamais l'historique ni ne part dans le vide.
+  const minRight = Math.min(view, n);
+  const pad = Math.max(minRight - n, Math.min(Math.round(view / 2), v.pad));
+  return { view, pad };
+}
 
 const STYLE_ID = 'pc-price-style';
 const CSS = `
 .pc-root{display:flex;flex-direction:column;gap:0}
 .pc-cw{position:relative;width:100%}
 .pc-cw canvas{display:block;width:100%;height:100%}
+.pc-cw.pan canvas{cursor:grab;touch-action:pan-y}.pc-cw.pan.drag canvas{cursor:grabbing}
+.pc-hint{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:10px;color:var(--mut,#7d8798);margin:4px 0 0}.pc-reset{font-size:11px;padding:3px 10px}
 .pc-ctl{margin:0 0 8px}
 .pc-head{background:var(--card,#10151c);color:var(--tx,#e8edf5);border:1px solid var(--line,#232b36);border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer}
 .pc-head:hover{border-color:var(--mut,#7d8798)}
@@ -114,6 +134,7 @@ export function createPriceCard(): Card {
   let last: CardContext | null = null;
   let lastW = 0;
   let lastH = 0;
+  let vs: ViewState = { view: VIEW, pad: RIGHT_PAD };
 
   const wrap = (canvas: HTMLCanvasElement): HTMLElement => {
     const w = document.createElement('div');
@@ -131,6 +152,90 @@ export function createPriceCard(): Card {
     wObv.style.height = fs ? `${Math.round(vh * 0.11)}px` : '62px';
   };
 
+  const resetView = () => {
+    vs = { view: VIEW, pad: RIGHT_PAD };
+    render();
+  };
+
+  /** Zoom (molette), déplacement (glisser), réinitialisation (double-clic) sur les trois canvas. */
+  const bindInteractions = (el: HTMLElement) => {
+    el.classList.add('pan');
+    const plotW = () => Math.max(1, el.getBoundingClientRect().width - AXIS_W);
+    el.addEventListener(
+      'wheel',
+      (ev) => {
+        const n = last?.snapshot.candles.length ?? 0;
+        if (!n) return;
+        ev.preventDefault();
+        const r = el.getBoundingClientRect();
+        const f = Math.max(0, Math.min(1, (ev.clientX - r.left) / plotW()));
+        const k = Math.exp(Math.max(-100, Math.min(100, ev.deltaY)) * 0.0015);
+        const view = vs.view * k;
+        // On garde la bougie sous le curseur immobile.
+        const right = n + vs.pad;
+        const idx = right - vs.view + f * vs.view;
+        const newRight = idx + (1 - f) * view;
+        vs = clampView({ view, pad: newRight - n }, n);
+        render();
+      },
+      { passive: false },
+    );
+    // Pointeurs actifs : 1 = déplacement, 2 = pincement (zoom centré sur le milieu des doigts).
+    const ptrs = new Map<number, { x: number; y: number }>();
+    let drag: { x: number; pad: number } | null = null;
+    let pinch: { dist: number; view: number } | null = null;
+    const dist = () => {
+      const [a, b] = [...ptrs.values()];
+      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    };
+    const startDrag = () => {
+      const p = [...ptrs.values()][0];
+      drag = p ? { x: p.x, pad: vs.pad } : null;
+    };
+    el.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      el.setPointerCapture?.(ev.pointerId);
+      if (ptrs.size === 2) {
+        drag = null;
+        pinch = { dist: dist(), view: vs.view };
+      } else if (ptrs.size === 1) startDrag();
+      el.classList.add('drag');
+    });
+    el.addEventListener('pointermove', (ev) => {
+      if (!ptrs.has(ev.pointerId)) return;
+      ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      const n = last?.snapshot.candles.length ?? 0;
+      if (!n) return;
+      if (pinch && ptrs.size === 2) {
+        const d = dist();
+        if (d < 10 || pinch.dist < 10) return;
+        const [a, b] = [...ptrs.values()];
+        const r = el.getBoundingClientRect();
+        const f = Math.max(0, Math.min(1, ((a!.x + b!.x) / 2 - r.left) / plotW()));
+        const view = pinch.view * (pinch.dist / d); // doigts qui s'écartent = on zoome (moins de bougies)
+        const idx = n + vs.pad - vs.view + f * vs.view;
+        vs = clampView({ view, pad: idx + (1 - f) * view - n }, n);
+        render();
+      } else if (drag) {
+        const dBars = ((ev.clientX - drag.x) / plotW()) * vs.view;
+        vs = clampView({ view: vs.view, pad: drag.pad - dBars }, n);
+        render();
+      }
+    });
+    const end = (ev: PointerEvent) => {
+      ptrs.delete(ev.pointerId);
+      pinch = null;
+      if (ptrs.size === 1)
+        startDrag(); // un doigt levé : on continue en déplacement
+      else drag = null;
+      if (!ptrs.size) el.classList.remove('drag');
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('dblclick', resetView);
+  };
+
   const render = () => {
     if (!last || !cMain || !cMacd || !cObv || !panel) return;
     const ctx = last;
@@ -145,13 +250,15 @@ export function createPriceCard(): Card {
     const main = prepare(cMain);
     if (main) {
       const { x, w, h } = main;
-      const V = Math.min(VIEW, n);
-      const s = n - V;
+      vs = clampView(vs, n);
+      const right = n + vs.pad;
+      const s = Math.max(0, Math.floor(right - vs.view));
+      const e = Math.min(n, Math.ceil(right));
       const extra: number[] = cfg.autoscale
-        ? [...tunnelExtent(model.tunnels, n), ...pivotExtent(model.segs)]
+        ? [...tunnelExtent(model.tunnels, n, s, e), ...pivotExtent(model.segs)]
         : [];
-      const [lo, hi] = priceRange(C, s, n, extra);
-      const g = makeGeo(w, h, n, VIEW, lo, hi);
+      const [lo, hi] = priceRange(C, s, Math.max(e, s + 1), extra);
+      const g = makeGeo(w, h, n, vs.view, lo, hi, right);
       drawGrid(x, g);
       x.save();
       x.beginPath();
@@ -171,9 +278,9 @@ export function createPriceCard(): Card {
       txt(x, 'EMA12 (blanc) · niveaux hors écran listés avec ▲ ▼', 6, 12, MUTED);
     }
     const m = prepare(cMacd);
-    if (m) drawMacdPane(m.x, m.w, m.h, model.macd, VIEW);
+    if (m) drawMacdPane(m.x, m.w, m.h, model.macd, vs.view, n + vs.pad);
     const o = prepare(cObv);
-    if (o) drawObvPane(o.x, o.w, o.h, model.obv, VIEW);
+    if (o) drawObvPane(o.x, o.w, o.h, model.obv, vs.view, n + vs.pad);
   };
 
   return {
@@ -203,7 +310,18 @@ export function createPriceCard(): Card {
       wMain = wrap(cMain);
       wMacd = wrap(cMacd);
       wObv = wrap(cObv);
-      root.append(panel.root, wMain, wMacd, wObv);
+      for (const w of [wMain, wMacd, wObv]) bindInteractions(w);
+      const hint = document.createElement('div');
+      hint.className = 'pc-hint';
+      const reset = document.createElement('button');
+      reset.type = 'button';
+      reset.className = 'pc-head pc-reset';
+      reset.textContent = '⟲ Réinitialiser la vue';
+      reset.addEventListener('click', resetView);
+      const txtHint = document.createElement('span');
+      txtHint.textContent = 'Molette / pincement : zoom · glisser : déplacer · double-clic : réinitialiser';
+      hint.append(reset, txtHint);
+      root.append(panel.root, wMain, wMacd, wObv, hint);
       b.append(root);
       layout();
       if (typeof ResizeObserver !== 'undefined') {
@@ -233,6 +351,7 @@ export function createPriceCard(): Card {
       root?.remove();
       root = panel = cMain = cMacd = cObv = wMain = wMacd = wObv = body = null;
       lastW = lastH = 0;
+      vs = { view: VIEW, pad: RIGHT_PAD };
       last = null;
     },
   };
