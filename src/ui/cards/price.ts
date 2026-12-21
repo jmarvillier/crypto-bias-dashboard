@@ -52,8 +52,8 @@ export function clampView(v: ViewState, n: number): ViewState {
 const STYLE_ID = 'pc-price-style';
 const CSS = `
 .pc-root{display:flex;flex-direction:column;gap:0}
-.pc-cw{position:relative;width:100%}
-.pc-cw canvas{display:block;width:100%;height:100%}
+.pc-cw{position:relative;width:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.pc-cw canvas{display:block;width:100%;height:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .pc-xh{position:absolute;left:0;height:0;border-top:1px solid rgba(213,219,229,.28);pointer-events:none;display:none}
 .pc-xv{position:absolute;top:0;width:0;border-left:1px solid rgba(213,219,229,.28);pointer-events:none;display:none}
 .pc-xl{position:absolute;right:0;width:${AXIS_W}px;height:16px;line-height:16px;text-align:center;font:bold 11px system-ui;background:#3a4558;color:#fff;pointer-events:none;display:none;transform:translateY(-8px)}
@@ -290,6 +290,9 @@ export function createPriceCard(): Card {
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
     el.addEventListener('dblclick', resetView);
+    // iOS : empêche la sélection de texte / loupe au toucher ou appui long sur le graphique.
+    el.addEventListener('selectstart', (ev) => ev.preventDefault());
+    el.addEventListener('contextmenu', (ev) => ev.preventDefault());
   };
 
   const render = () => {
