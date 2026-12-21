@@ -349,3 +349,49 @@ export function drawObvPane(
   linePath(x, obv, X, Y, s, e, '#a06bff', 1.2);
   txt(x, 'OBV (CVD en prod. via flux de trades)', 6, 11, MUTED);
 }
+
+/** Axe des abscisses (dates) : une étiquette environ tous les 80 px, bougies futures extrapolées. */
+export function drawTimeAxis(
+  x: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  C: readonly Candle[],
+  tfMs: number,
+  view: number,
+  right: number,
+): void {
+  x.clearRect(0, 0, w, h);
+  const n = C.length;
+  if (!n) return;
+  const pw = Math.max(1, w - AXIS_W);
+  const V = Math.max(1, Math.min(view, Math.max(right, 1)));
+  const s0 = right - V;
+  const X = (i: number) => ((i - s0 + 0.5) / V) * pw;
+  const timeAt = (i: number) => (i < n ? C[Math.max(0, i)]!.t : C[n - 1]!.t + (i - (n - 1)) * tfMs);
+  const raw = (V * 80) / pw;
+  const steps = [1, 2, 3, 4, 6, 8, 12, 24, 48, 96, 168, 336];
+  const step = Math.max(1, steps.find((k) => k >= raw) ?? Math.ceil(raw));
+  const intraday = tfMs < 86400000;
+  const fmtDay = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short' });
+  const fmtDayY = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short', year: '2-digit' });
+  const fmtHm = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  let prevDay = '';
+  x.strokeStyle = '#1a2029';
+  x.lineWidth = 1;
+  const first = Math.ceil(s0 / step) * step;
+  for (let i = first; i < right; i += step) {
+    const px = X(i);
+    if (px < 14 || px > pw - 14) continue;
+    const d = new Date(timeAt(i));
+    const dayKey = d.toDateString();
+    let label: string;
+    if (intraday) label = dayKey !== prevDay ? fmtDay.format(d) : fmtHm.format(d);
+    else label = tfMs >= 604800000 ? fmtDayY.format(d) : fmtDay.format(d);
+    prevDay = dayKey;
+    x.beginPath();
+    x.moveTo(px, 0);
+    x.lineTo(px, 3);
+    x.stroke();
+    txt(x, label, px, h - 4, MUTED, 'center');
+  }
+}

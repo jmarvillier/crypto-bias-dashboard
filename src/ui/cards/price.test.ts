@@ -23,7 +23,7 @@ describe('carte Prix', () => {
     document.body.append(body);
     const card = createPriceCard();
     card.mount(body);
-    expect(body.querySelectorAll('canvas')).toHaveLength(3);
+    expect(body.querySelectorAll('canvas')).toHaveLength(4);
     const cfgBody = body.querySelector<HTMLElement>('.pc-cfgbody')!;
     expect(cfgBody.hidden).toBe(true);
     card.update(ctxOf());

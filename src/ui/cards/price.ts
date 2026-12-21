@@ -17,6 +17,7 @@ import {
   drawLastPrice,
   drawMacdPane,
   drawObvPane,
+  drawTimeAxis,
   drawVolume,
   makeGeo,
   AXIS_W,
@@ -132,9 +133,11 @@ export function createPriceCard(): Card {
   let cMain: HTMLCanvasElement | null = null;
   let cMacd: HTMLCanvasElement | null = null;
   let cObv: HTMLCanvasElement | null = null;
+  let cTime: HTMLCanvasElement | null = null;
   let wMain: HTMLElement | null = null;
   let wMacd: HTMLElement | null = null;
   let wObv: HTMLElement | null = null;
+  let wTime: HTMLElement | null = null;
   let ro: ResizeObserver | null = null;
   let last: CardContext | null = null;
   let lastW = 0;
@@ -200,12 +203,13 @@ export function createPriceCard(): Card {
   };
 
   const layout = () => {
-    if (!wMain || !wMacd || !wObv || !body) return;
+    if (!wMain || !wMacd || !wObv || !wTime || !body) return;
     const fs = !!body.closest('.fs') || !!document.fullscreenElement?.contains(body);
     const vh = window.innerHeight;
     wMain.style.height = fs ? `${Math.round(vh * 0.5)}px` : '330px';
     wMacd.style.height = fs ? `${Math.round(vh * 0.11)}px` : '78px';
     wObv.style.height = fs ? `${Math.round(vh * 0.11)}px` : '62px';
+    wTime.style.height = '18px';
   };
 
   const resetView = () => {
@@ -296,7 +300,7 @@ export function createPriceCard(): Card {
   };
 
   const render = () => {
-    if (!last || !cMain || !cMacd || !cObv || !panel) return;
+    if (!last || !cMain || !cMacd || !cObv || !cTime || !panel) return;
     const ctx = last;
     const { snapshot, cfg } = ctx;
     const C = snapshot.candles;
@@ -342,6 +346,8 @@ export function createPriceCard(): Card {
     if (m) drawMacdPane(m.x, m.w, m.h, model.macd, vs.view, n + vs.pad);
     const o = prepare(cObv);
     if (o) drawObvPane(o.x, o.w, o.h, model.obv, vs.view, n + vs.pad);
+    const t = prepare(cTime);
+    if (t) drawTimeAxis(t.x, t.w, t.h, C, TF_MINUTES[snapshot.tf] * 60000, vs.view, n + vs.pad);
   };
 
   return {
@@ -366,12 +372,14 @@ export function createPriceCard(): Card {
       cMain = document.createElement('canvas');
       cMacd = document.createElement('canvas');
       cObv = document.createElement('canvas');
+      cTime = document.createElement('canvas');
       cMain.setAttribute('role', 'img');
       cMain.setAttribute('aria-label', 'Graphique des prix avec tunnels Vegas et pivots');
       wMain = wrap(cMain);
       wMacd = wrap(cMacd);
       wObv = wrap(cObv);
-      for (const w of [wMain, wMacd, wObv]) bindInteractions(w);
+      wTime = wrap(cTime);
+      for (const w of [wMain, wMacd, wObv, wTime]) bindInteractions(w);
       bindCross(wMain);
       const hint = document.createElement('div');
       hint.className = 'pc-hint';
@@ -383,7 +391,7 @@ export function createPriceCard(): Card {
       const txtHint = document.createElement('span');
       txtHint.textContent = 'Molette / pincement : zoom · glisser : déplacer · double-clic : réinitialiser';
       hint.append(reset, txtHint);
-      root.append(panel.root, wMain, wMacd, wObv, hint);
+      root.append(panel.root, wMain, wMacd, wObv, wTime, hint);
       b.append(root);
       layout();
       if (typeof ResizeObserver !== 'undefined') {
@@ -412,7 +420,7 @@ export function createPriceCard(): Card {
       ro = null;
       root?.remove();
       xhLine = xhLabel = xvLine = lastG = hoverY = hoverX = null;
-      root = panel = cMain = cMacd = cObv = wMain = wMacd = wObv = body = null;
+      root = panel = cMain = cMacd = cObv = cTime = wMain = wMacd = wObv = wTime = body = null;
       lastW = lastH = 0;
       vs = { view: VIEW, pad: RIGHT_PAD };
       last = null;
