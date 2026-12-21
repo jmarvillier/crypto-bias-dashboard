@@ -114,17 +114,43 @@ interface Row {
   t: number;
   xs: number[];
 }
+const DAY_MS = 86_400_000;
+const WEEK_ANCHOR = 4 * DAY_MS; // l'epoch est un jeudi : décale pour des semaines débutant le lundi 00:00 UTC
+
+/**
+ * Ramène une série L/S sur la grille de la barre `ms` (moyenne par case). Les bourses n'ont ni le même
+ * horodatage (OKX 1D = 00:00 UTC+8) ni les mêmes périodes (1W absent de Binance/Bybit) : on rééchantillonne
+ * donc la série journalière en hebdomadaire et on arrondit les horodatages journaliers à la même case.
+ */
+export function regridLS(pts: LSPoint[], ms: number): LSPoint[] {
+  const weekly = ms >= 7 * DAY_MS;
+  const cell = (t: number): number =>
+    weekly ? Math.floor((t - WEEK_ANCHOR) / ms) * ms + WEEK_ANCHOR : Math.round(t / ms) * ms;
+  const acc = new Map<number, { sum: number; n: number; venue: LSPoint['venue'] }>();
+  for (const p of pts) {
+    if (!Number.isFinite(p.ratio)) continue;
+    const t = ms >= DAY_MS ? cell(p.t) : p.t;
+    const a = acc.get(t) ?? { sum: 0, n: 0, venue: p.venue };
+    a.sum += p.ratio;
+    a.n++;
+    acc.set(t, a);
+  }
+  return [...acc.entries()].sort((a, b) => a[0] - b[0]).map(([t, a]) => ({ t, ratio: a.sum / a.n, venue: a.venue }));
+}
+
 /**
  * Aligne plusieurs séries sur l'union de leurs horodatages avec report de la dernière valeur.
  * Les séries très courtes (< 3 points) sont ignorées de l'historique si une série longue existe
  * (évite un saut artificiel en fin de série).
  */
-export function alignSeries(series: { t: number; x: number }[][]): Row[] {
+export function alignSeries(series: { t: number; x: number }[][], from: 'max' | 'min' = 'max'): Row[] {
   const nonEmpty = series.filter((s) => s.length > 0);
   const long = nonEmpty.filter((s) => s.length >= 3);
   const use = (long.length ? long : nonEmpty).map((s) => [...s].sort((a, b) => a.t - b.t));
   if (!use.length) return [];
-  const start = Math.max(...use.map((s) => s[0]!.t));
+  // 'max' : on démarre quand toutes les séries existent ; 'min' : on garde l'historique de la plus profonde
+  // (les séries plus courtes rejoignent la moyenne quand elles commencent — cf. Binance/Bybit ~30 j).
+  const start = (from === 'min' ? Math.min : Math.max)(...use.map((s) => s[0]!.t));
   const ts = [...new Set(use.flatMap((s) => s.map((p) => p.t)))]
     .filter((t) => t >= start)
     .sort((a, b) => a - b);
@@ -396,7 +422,18 @@ export function createHub(deps: HubDeps = {}): Hub {
     await Promise.all([
       perVenue(s, asset, 'funding', (a) => a.funding(asset, { signal: sig }), s.funding),
       perVenue(s, asset, 'openInterest', (a) => a.openInterest(asset, bar, { signal: sig }), s.oi),
-      perVenue(s, asset, 'longShort', (a) => a.longShortRatio?.(asset, bar, { signal: sig }), s.ls),
+      // 1W : aucune bourse ne l'expose (Binance [], Bybit erreur, OKX renvoie du 1D) → 1D rééchantillonné.
+      perVenue(
+        s,
+        asset,
+        'longShort',
+        async (a) => {
+          const src = bar === '1W' ? ('1D' as Bar) : bar;
+          const pts = await a.longShortRatio?.(asset, src, { signal: sig });
+          return pts && regridLS(pts, TF_MINUTES[tf] * 60_000);
+        },
+        s.ls,
+      ),
       perVenue(s, asset, 'basis', (a) => a.basis?.(asset, { signal: sig }), s.basis),
     ]);
   }
@@ -495,7 +532,7 @@ export function createHub(deps: HubDeps = {}): Hub {
       .slice(-180);
 
     // L/S : moyenne des bourses
-    const lsRows = alignSeries([...s.ls.values()].map((v) => v.map((p) => ({ t: p.t, x: p.ratio }))));
+    const lsRows = alignSeries([...s.ls.values()].map((v) => v.map((p) => ({ t: p.t, x: p.ratio }))), 'min');
     const lsVenue = s.ls.values().next().value?.[0]?.venue ?? 'OKX';
     const ls: LSPoint[] = lsRows.map((r) => ({
       t: r.t,

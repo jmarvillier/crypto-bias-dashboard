@@ -11,6 +11,7 @@ import {
   createHub,
   detectWallLevels,
   mergeCandles,
+  regridLS,
 } from './hub';
 
 const NOW = Date.UTC(2026, 11, 18, 12, 0, 30);
@@ -155,6 +156,25 @@ describe('utilitaires', () => {
       [1, 5],
       [3, 5],
     ]);
+  });
+  it('alignSeries from=min : garde l’historique de la série la plus profonde', () => {
+    const deep = [1, 2, 3, 4].map((t) => ({ t, x: 10 }));
+    const short = [3, 4, 5].map((t) => ({ t, x: 20 }));
+    expect(alignSeries([deep, short], 'min').map((r) => r.xs)).toEqual([[10], [10], [10, 20], [10, 20], [10, 20]]);
+    expect(alignSeries([deep, short]).map((r) => r.t)).toEqual([3, 4, 5]);
+  });
+  it('regridLS : 1W = moyenne de 1D par semaine (lundi UTC) ; 1D arrondi à la grille UTC', () => {
+    const D = 86400000;
+    const mon = Date.UTC(2026, 11, 14); // lundi
+    const days = Array.from({ length: 14 }, (_, i) => ({ t: mon + i * D, ratio: i < 7 ? 1 : 3, venue: 'OKX' as const }));
+    const w = regridLS(days, 7 * D);
+    expect(w).toEqual([
+      { t: mon, ratio: 1, venue: 'OKX' },
+      { t: mon + 7 * D, ratio: 3, venue: 'OKX' },
+    ]);
+    // OKX 1D est horodaté 16:00 UTC la veille : arrondi sur le 00:00 UTC suivant (comme Binance/Bybit)
+    const okx = regridLS([{ t: mon - 8 * 3600000, ratio: 2, venue: 'OKX' }], D);
+    expect(okx[0]!.t).toBe(mon);
   });
   it('detectWallLevels : niveau ≥ 3× médiane', () => {
     const lv = [1, 1, 1, 1, 10].map((usd, i) => ({ price: 100 + i, usd }));
