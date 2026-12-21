@@ -365,6 +365,45 @@ export function drawMacdPane(
   txt(x, d.hvp ? `MACD 12·26·9 · fond violet = HVP < ${HVP_LOW}` : 'MACD 12·26·9', 6, 11, MUTED);
 }
 
+/** Divergences sur le prix : trait entre les deux pivots (mèches hautes ou basses). Plein = MACD, pointillé = OBV seul. */
+export function drawPriceDivs(
+  x: CanvasRenderingContext2D,
+  g: Geo,
+  C: readonly Candle[],
+  macdDivs: readonly Divergence[],
+  obvDivs: readonly Divergence[],
+): void {
+  const seen = new Map<string, { d: Divergence; solid: boolean }>();
+  for (const [list, solid] of [[obvDivs, false], [macdDivs, true]] as const) {
+    for (const d of list) {
+      const key = `${d.kind}:${d.p1}:${d.p2}`;
+      const prev = seen.get(key);
+      seen.set(key, { d, solid: solid || !!prev?.solid });
+    }
+  }
+  for (const { d, solid } of seen.values()) {
+    if (d.p2 < g.s || d.p1 >= g.end) continue;
+    const bull = d.kind === 'bull';
+    const col = bull ? BULL : BEAR;
+    const a = bull ? C[d.p1]!.l : C[d.p1]!.h;
+    const b = bull ? C[d.p2]!.l : C[d.p2]!.h;
+    x.strokeStyle = col;
+    x.fillStyle = col;
+    x.lineWidth = 1.6;
+    x.setLineDash(solid ? [] : [5, 4]);
+    x.beginPath();
+    x.moveTo(g.X(d.p1), g.Y(a));
+    x.lineTo(g.X(d.p2), g.Y(b));
+    x.stroke();
+    x.setLineDash([]);
+    for (const [px, py] of [[g.X(d.p1), g.Y(a)], [g.X(d.p2), g.Y(b)]] as const) {
+      x.beginPath();
+      x.arc(px, py, 2.5, 0, Math.PI * 2);
+      x.fill();
+    }
+  }
+}
+
 /** Sous-graphe OBV (cumul du volume signé). */
 export function drawObvPane(
   x: CanvasRenderingContext2D,
@@ -416,6 +455,12 @@ export function drawTimeAxis(
   const n = C.length;
   if (!n) return;
   const pw = Math.max(1, w - AXIS_W);
+  x.strokeStyle = '#2a3340';
+  x.lineWidth = 1;
+  x.beginPath();
+  x.moveTo(0, 0.5);
+  x.lineTo(pw, 0.5);
+  x.stroke();
   const V = Math.max(1, Math.min(view, Math.max(right, 1)));
   const s0 = right - V;
   const X = (i: number) => ((i - s0 + 0.5) / V) * pw;
@@ -428,8 +473,7 @@ export function drawTimeAxis(
   const fmtDayY = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short', year: '2-digit' });
   const fmtHm = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
   let prevDay = '';
-  x.strokeStyle = '#1a2029';
-  x.lineWidth = 1;
+  x.strokeStyle = '#4a5568';
   const first = Math.ceil(s0 / step) * step;
   for (let i = first; i < right; i += step) {
     const px = X(i);
@@ -442,8 +486,8 @@ export function drawTimeAxis(
     prevDay = dayKey;
     x.beginPath();
     x.moveTo(px, 0);
-    x.lineTo(px, 3);
+    x.lineTo(px, 5);
     x.stroke();
-    txt(x, label, px, h - 4, MUTED, 'center');
+    txt(x, label, px, h - 5, '#a8b3c4', 'center');
   }
 }

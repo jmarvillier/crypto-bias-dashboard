@@ -17,6 +17,7 @@ import {
   drawGrid,
   drawLastPrice,
   drawMacdPane,
+  drawPriceDivs,
   drawObvPane,
   drawTimeAxis,
   drawVolume,
@@ -218,7 +219,7 @@ export function createPriceCard(): Card {
     wMain.style.height = fs ? `${Math.round(vh * 0.5)}px` : '330px';
     wMacd.style.height = fs ? `${Math.round(vh * 0.11)}px` : '78px';
     wObv.style.height = fs ? `${Math.round(vh * 0.11)}px` : '62px';
-    wTime.style.height = '18px';
+    wTime.style.height = '22px';
   };
 
   const resetView = () => {
@@ -340,6 +341,7 @@ export function createPriceCard(): Card {
       const tun = drawTunnels(x, g, model.tunnels, cfg);
       drawCandles(x, g, C);
       drawEma(x, g, model.e12);
+      drawPriceDivs(x, g, C, model.divMacd, model.divObv);
       const tfMs = TF_MINUTES[snapshot.tf] * 60000;
       const pOff = drawPivots(x, g, model.segs, cfg, C, tfMs);
       x.restore();
@@ -400,7 +402,7 @@ export function createPriceCard(): Card {
       const txtHint = document.createElement('span');
       txtHint.textContent = 'Molette / pincement : zoom · glisser : déplacer · double-clic : réinitialiser';
       hint.append(reset, txtHint);
-      root.append(panel.root, wMain, wMacd, wObv, wTime, hint);
+      root.append(panel.root, wMain, wTime, wMacd, wObv, hint);
       b.append(root);
       layout();
       if (typeof ResizeObserver !== 'undefined') {
