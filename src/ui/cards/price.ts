@@ -10,6 +10,7 @@ import type { Tunnel } from '@/core/types';
 import type { Config } from '@/store/types';
 import type { Card, CardContext } from './card';
 import {
+  fmtPrice,
   drawCandles,
   drawEma,
   drawGrid,
@@ -53,6 +54,10 @@ const CSS = `
 .pc-root{display:flex;flex-direction:column;gap:0}
 .pc-cw{position:relative;width:100%}
 .pc-cw canvas{display:block;width:100%;height:100%}
+.pc-xh{position:absolute;left:0;height:0;border-top:1px solid rgba(213,219,229,.28);pointer-events:none;display:none}
+.pc-xv{position:absolute;top:0;width:0;border-left:1px solid rgba(213,219,229,.28);pointer-events:none;display:none}
+.pc-xl{position:absolute;right:0;width:${AXIS_W}px;height:16px;line-height:16px;text-align:center;font:bold 11px system-ui;background:#3a4558;color:#fff;pointer-events:none;display:none;transform:translateY(-8px)}
+.pc-cw.pan canvas{cursor:crosshair}
 .pc-cw.pan canvas{cursor:grab;touch-action:pan-y}.pc-cw.pan.drag canvas{cursor:grabbing}
 .pc-hint{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:10px;color:var(--mut,#7d8798);margin:4px 0 0}.pc-reset{font-size:11px;padding:3px 10px}
 .pc-ctl{margin:0 0 8px}
@@ -135,6 +140,57 @@ export function createPriceCard(): Card {
   let lastW = 0;
   let lastH = 0;
   let vs: ViewState = { view: VIEW, pad: RIGHT_PAD };
+  let xhLine: HTMLElement | null = null;
+  let xhLabel: HTMLElement | null = null;
+  let xvLine: HTMLElement | null = null;
+  let hoverX: number | null = null;
+  /** Dernier Y (px, relatif au canvas principal) du pointeur ; null = pas de réticule. */
+  let hoverY: number | null = null;
+  let lastG: { lo: number; hi: number; ph: number; pw: number } | null = null;
+
+  /** Ligne horizontale très légère + prix sous le curseur / le doigt (à la TradingView). */
+  const updateCross = () => {
+    if (!xhLine || !xhLabel || !xvLine) return;
+    const g = lastG;
+    if (hoverY === null || hoverX === null || !g || hoverY < 0 || hoverY > g.ph) {
+      xhLine.style.display = xhLabel.style.display = xvLine.style.display = 'none';
+      return;
+    }
+    const price = g.lo + ((g.ph - hoverY) / g.ph) * (g.hi - g.lo);
+    xhLine.style.top = xhLabel.style.top = `${hoverY}px`;
+    xhLine.style.width = `${g.pw}px`;
+    const inPlot = hoverX >= 0 && hoverX <= g.pw;
+    xvLine.style.left = `${hoverX}px`;
+    xvLine.style.height = `${g.ph}px`;
+    xvLine.style.display = inPlot ? 'block' : 'none';
+    xhLabel.textContent = fmtPrice(price);
+    xhLine.style.display = xhLabel.style.display = 'block';
+  };
+  const bindCross = (el: HTMLElement) => {
+    const set = (ev: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      hoverY = ev.clientY - r.top;
+      hoverX = ev.clientX - r.left;
+      updateCross();
+    };
+    const clear = () => {
+      hoverY = hoverX = null;
+      updateCross();
+    };
+    el.addEventListener('pointermove', set);
+    el.addEventListener('pointerdown', set);
+    el.addEventListener('pointerleave', clear);
+    // Tactile : le réticule disparaît quand le doigt se lève (la souris, elle, survole sans appuyer).
+    el.addEventListener('pointerup', (ev) => ev.pointerType !== 'mouse' && clear());
+    el.addEventListener('pointercancel', clear);
+    xhLine = document.createElement('div');
+    xhLine.className = 'pc-xh';
+    xvLine = document.createElement('div');
+    xvLine.className = 'pc-xv';
+    xhLabel = document.createElement('div');
+    xhLabel.className = 'pc-xl';
+    el.append(xhLine, xvLine, xhLabel);
+  };
 
   const wrap = (canvas: HTMLCanvasElement): HTMLElement => {
     const w = document.createElement('div');
@@ -259,6 +315,7 @@ export function createPriceCard(): Card {
         : [];
       const [lo, hi] = priceRange(C, s, Math.max(e, s + 1), extra);
       const g = makeGeo(w, h, n, vs.view, lo, hi, right);
+      lastG = { lo, hi, ph: g.ph, pw: g.pw };
       drawGrid(x, g);
       x.save();
       x.beginPath();
@@ -276,6 +333,7 @@ export function createPriceCard(): Card {
       drawLastPrice(x, g, C);
       drawVolume(x, g, C);
       txt(x, 'EMA12 (blanc) · niveaux hors écran listés avec ▲ ▼', 6, 12, MUTED);
+      updateCross();
     }
     const m = prepare(cMacd);
     if (m) drawMacdPane(m.x, m.w, m.h, model.macd, vs.view, n + vs.pad);
@@ -311,6 +369,7 @@ export function createPriceCard(): Card {
       wMacd = wrap(cMacd);
       wObv = wrap(cObv);
       for (const w of [wMain, wMacd, wObv]) bindInteractions(w);
+      bindCross(wMain);
       const hint = document.createElement('div');
       hint.className = 'pc-hint';
       const reset = document.createElement('button');
@@ -349,6 +408,7 @@ export function createPriceCard(): Card {
       ro?.disconnect();
       ro = null;
       root?.remove();
+      xhLine = xhLabel = xvLine = lastG = hoverY = hoverX = null;
       root = panel = cMain = cMacd = cObv = wMain = wMacd = wObv = body = null;
       lastW = lastH = 0;
       vs = { view: VIEW, pad: RIGHT_PAD };
