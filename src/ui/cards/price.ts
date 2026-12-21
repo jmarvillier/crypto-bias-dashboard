@@ -55,6 +55,7 @@ const CSS = `
 .pc-cw{position:relative;width:100%}
 .pc-cw canvas{display:block;width:100%;height:100%}
 .pc-xh{position:absolute;left:0;height:0;border-top:1px solid rgba(213,219,229,.28);pointer-events:none;display:none}
+.pc-xv{position:absolute;top:0;width:0;border-left:1px solid rgba(213,219,229,.28);pointer-events:none;display:none}
 .pc-xl{position:absolute;right:0;width:${AXIS_W}px;height:16px;line-height:16px;text-align:center;font:bold 11px system-ui;background:#3a4558;color:#fff;pointer-events:none;display:none;transform:translateY(-8px)}
 .pc-cw.pan canvas{cursor:crosshair}
 .pc-cw.pan canvas{cursor:grab;touch-action:pan-y}.pc-cw.pan.drag canvas{cursor:grabbing}
@@ -141,31 +142,39 @@ export function createPriceCard(): Card {
   let vs: ViewState = { view: VIEW, pad: RIGHT_PAD };
   let xhLine: HTMLElement | null = null;
   let xhLabel: HTMLElement | null = null;
+  let xvLine: HTMLElement | null = null;
+  let hoverX: number | null = null;
   /** Dernier Y (px, relatif au canvas principal) du pointeur ; null = pas de réticule. */
   let hoverY: number | null = null;
   let lastG: { lo: number; hi: number; ph: number; pw: number } | null = null;
 
   /** Ligne horizontale très légère + prix sous le curseur / le doigt (à la TradingView). */
   const updateCross = () => {
-    if (!xhLine || !xhLabel) return;
+    if (!xhLine || !xhLabel || !xvLine) return;
     const g = lastG;
-    if (hoverY === null || !g || hoverY < 0 || hoverY > g.ph) {
-      xhLine.style.display = xhLabel.style.display = 'none';
+    if (hoverY === null || hoverX === null || !g || hoverY < 0 || hoverY > g.ph) {
+      xhLine.style.display = xhLabel.style.display = xvLine.style.display = 'none';
       return;
     }
     const price = g.lo + ((g.ph - hoverY) / g.ph) * (g.hi - g.lo);
     xhLine.style.top = xhLabel.style.top = `${hoverY}px`;
     xhLine.style.width = `${g.pw}px`;
+    const inPlot = hoverX >= 0 && hoverX <= g.pw;
+    xvLine.style.left = `${hoverX}px`;
+    xvLine.style.height = `${g.ph}px`;
+    xvLine.style.display = inPlot ? 'block' : 'none';
     xhLabel.textContent = fmtPrice(price);
     xhLine.style.display = xhLabel.style.display = 'block';
   };
   const bindCross = (el: HTMLElement) => {
     const set = (ev: PointerEvent) => {
-      hoverY = ev.clientY - el.getBoundingClientRect().top;
+      const r = el.getBoundingClientRect();
+      hoverY = ev.clientY - r.top;
+      hoverX = ev.clientX - r.left;
       updateCross();
     };
     const clear = () => {
-      hoverY = null;
+      hoverY = hoverX = null;
       updateCross();
     };
     el.addEventListener('pointermove', set);
@@ -176,9 +185,11 @@ export function createPriceCard(): Card {
     el.addEventListener('pointercancel', clear);
     xhLine = document.createElement('div');
     xhLine.className = 'pc-xh';
+    xvLine = document.createElement('div');
+    xvLine.className = 'pc-xv';
     xhLabel = document.createElement('div');
     xhLabel.className = 'pc-xl';
-    el.append(xhLine, xhLabel);
+    el.append(xhLine, xvLine, xhLabel);
   };
 
   const wrap = (canvas: HTMLCanvasElement): HTMLElement => {
@@ -397,7 +408,7 @@ export function createPriceCard(): Card {
       ro?.disconnect();
       ro = null;
       root?.remove();
-      xhLine = xhLabel = lastG = hoverY = null;
+      xhLine = xhLabel = xvLine = lastG = hoverY = hoverX = null;
       root = panel = cMain = cMacd = cObv = wMain = wMacd = wObv = body = null;
       lastW = lastH = 0;
       vs = { view: VIEW, pad: RIGHT_PAD };
