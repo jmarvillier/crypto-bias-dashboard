@@ -4,6 +4,7 @@
  * Portage fidèle de `drawMain` / `drawMacd` / `drawObv` du prototype (docs/prototype/index.html).
  */
 import type { Candle } from '@/core/types';
+import type { Divergence } from '@/core/indicators';
 
 /** Marge droite réservée aux libellés de prix (prototype : LM = 58). */
 export const AXIS_W = 58;
@@ -269,6 +270,46 @@ export interface MacdData {
   hist: readonly number[];
   macd: readonly number[];
   signal: readonly number[];
+  /** HVP 0‑100 : fond violet quand < HVP_LOW (compression de volatilité). */
+  hvp?: readonly number[];
+  div?: readonly Divergence[];
+}
+
+export const HVP_LOW = 20;
+const BULL = '#26a69a';
+const BEAR = '#ef5350';
+
+/** Traits reliant les extrêmes de l'indicateur en divergence avec le prix. */
+function drawDivs(
+  x: CanvasRenderingContext2D,
+  divs: readonly Divergence[] | undefined,
+  A: readonly number[],
+  X: (i: number) => number,
+  Y: (v: number) => number,
+  s: number,
+  e: number,
+): void {
+  if (!divs) return;
+  for (const d of divs) {
+    if (d.i2 < s || d.i1 >= e) continue;
+    const col = d.kind === 'bull' ? BULL : BEAR;
+    const x1 = X(d.i1);
+    const y1 = Y(A[d.i1]!);
+    const x2 = X(d.i2);
+    const y2 = Y(A[d.i2]!);
+    x.strokeStyle = col;
+    x.fillStyle = col;
+    x.lineWidth = 1.6;
+    x.beginPath();
+    x.moveTo(x1, y1);
+    x.lineTo(x2, y2);
+    x.stroke();
+    for (const [px, py] of [[x1, y1], [x2, y2]] as const) {
+      x.beginPath();
+      x.arc(px, py, 2.5, 0, Math.PI * 2);
+      x.fill();
+    }
+  }
 }
 
 /** Sous-graphe MACD 12·26·9 : histogramme (4 teintes) + lignes MACD / signal. */
@@ -302,6 +343,14 @@ export function drawMacdPane(
   x.moveTo(0, h / 2);
   x.lineTo(pw, h / 2);
   x.stroke();
+  if (d.hvp) {
+    x.fillStyle = 'rgba(168,85,247,0.22)';
+    const cw = pw / V;
+    for (let i = s; i < e; i++) {
+      const q = d.hvp[i];
+      if (q !== undefined && Number.isFinite(q) && q < HVP_LOW) x.fillRect(X(i) - cw / 2, 0, cw + 0.5, h);
+    }
+  }
   const bw = Math.max(1, (pw / V) * 0.6);
   for (let i = s; i < e; i++) {
     const v = d.hist[i]!;
@@ -312,7 +361,8 @@ export function drawMacdPane(
   }
   linePath(x, d.macd, X, Y, s, e, '#4c9ffe');
   linePath(x, d.signal, X, Y, s, e, '#f2994a');
-  txt(x, 'MACD 12·26·9', 6, 11, MUTED);
+  drawDivs(x, d.div, d.macd, X, Y, s, e);
+  txt(x, d.hvp ? `MACD 12·26·9 · fond violet = HVP < ${HVP_LOW}` : 'MACD 12·26·9', 6, 11, MUTED);
 }
 
 /** Sous-graphe OBV (cumul du volume signé). */
@@ -323,6 +373,7 @@ export function drawObvPane(
   obv: readonly number[],
   view: number,
   right?: number,
+  div?: readonly Divergence[],
 ): void {
   x.clearRect(0, 0, w, h);
   const n = obv.length;
@@ -347,6 +398,7 @@ export function drawObvPane(
   }
   const Y = (v: number) => h - 4 - ((v - lo) / (hi - lo || 1)) * (h - 10);
   linePath(x, obv, X, Y, s, e, '#a06bff', 1.2);
+  drawDivs(x, div, obv, X, Y, s, e);
   txt(x, 'OBV (CVD en prod. via flux de trades)', 6, 11, MUTED);
 }
 

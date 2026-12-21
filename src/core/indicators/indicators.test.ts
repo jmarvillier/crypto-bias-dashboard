@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '@/core/types';
-import { atr, ema, macd, obv, sma, waveTrend } from './index';
+import { atr, divergences, ema, hvp, macd, obv, sma, waveTrend } from './index';
 
 const k = (c: number, v = 10, h = c + 1, l = c - 1): Candle => ({ t: 0, o: c, h, l, c, v, closed: true });
 
@@ -100,5 +100,34 @@ describe('waveTrend', () => {
   });
   it('série trop courte', () => {
     expect(waveTrend([1, 2, 3]).wt1.every(Number.isNaN)).toBe(true);
+  });
+});
+
+describe('hvp', () => {
+  it('bas quand la volatilité se comprime après une période agitée', () => {
+    const c: Candle[] = [];
+    let p = 100;
+    for (let i = 0; i < 150; i++) {
+      p *= i < 120 ? (i % 2 ? 1.03 : 0.97) : i % 2 ? 1.001 : 0.999;
+      c.push(k(p));
+    }
+    const r = hvp(c, 21, 365, 60);
+    expect(r[30]).toBeNaN();
+    expect(r[149]!).toBeLessThan(20);
+  });
+});
+
+describe('divergences', () => {
+  const mk = (hs: number[]): Candle[] => hs.map((h) => k(h, 10, h, h - 1));
+  it('baissière : plus haut plus haut du prix, sommet indicateur plus bas', () => {
+    const h = [1, 2, 3, 10, 3, 2, 1, 2, 3, 12, 3, 2, 1];
+    const ind = [0, 0, 0, 8, 0, 0, 0, 0, 0, 5, 0, 0, 0];
+    const d = divergences(mk(h), ind, { k: 2, tol: 0, minGap: 3 });
+    expect(d.filter((x) => x.kind === 'bear')).toEqual([{ kind: 'bear', p1: 3, p2: 9, i1: 3, i2: 9 }]);
+  });
+  it('rien si l’indicateur confirme', () => {
+    const h = [1, 2, 3, 10, 3, 2, 1, 2, 3, 12, 3, 2, 1];
+    const ind = [0, 0, 0, 5, 0, 0, 0, 0, 0, 8, 0, 0, 0];
+    expect(divergences(mk(h), ind, { k: 2, tol: 0, minGap: 3 }).filter((x) => x.kind === 'bear')).toEqual([]);
   });
 });

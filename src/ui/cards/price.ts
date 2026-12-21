@@ -4,7 +4,8 @@
  */
 import { buildTunnels } from '@/core/vegas';
 import { pivotSegments } from '@/core/pivots';
-import { ema, macd, obv } from '@/core/indicators';
+import { divergences, ema, hvp, macd, obv } from '@/core/indicators';
+import type { Divergence } from '@/core/indicators';
 import { TF_MINUTES } from '@/core/types';
 import type { Tunnel } from '@/core/types';
 import type { Config } from '@/store/types';
@@ -101,6 +102,9 @@ export interface PriceModel {
   e12: number[];
   macd: { macd: number[]; signal: number[]; hist: number[] };
   obv: number[];
+  hvp: number[];
+  divMacd: Divergence[];
+  divObv: Divergence[];
   tunnels: (Tunnel | null)[];
   segs: ReturnType<typeof visibleSegments>;
 }
@@ -108,10 +112,15 @@ export function computeModel(ctx: CardContext): PriceModel {
   const { snapshot, cfg } = ctx;
   const C = snapshot.candles;
   const closes = C.map((k) => k.c);
+  const mac = macd(closes, 12, 26, 9);
+  const o = obv(C);
   return {
     e12: ema(closes, 12),
-    macd: macd(closes, 12, 26, 9),
-    obv: obv(C),
+    macd: mac,
+    obv: o,
+    hvp: hvp(C),
+    divMacd: divergences(C, mac.macd),
+    divObv: divergences(C, o),
     tunnels: buildTunnels(snapshot, cfg),
     segs: cfg.pivOn ? visibleSegments(pivotSegments(snapshot, cfg), cfg) : [],
   };
@@ -343,9 +352,9 @@ export function createPriceCard(): Card {
       updateCross();
     }
     const m = prepare(cMacd);
-    if (m) drawMacdPane(m.x, m.w, m.h, model.macd, vs.view, n + vs.pad);
+    if (m) drawMacdPane(m.x, m.w, m.h, { ...model.macd, hvp: model.hvp, div: model.divMacd }, vs.view, n + vs.pad);
     const o = prepare(cObv);
-    if (o) drawObvPane(o.x, o.w, o.h, model.obv, vs.view, n + vs.pad);
+    if (o) drawObvPane(o.x, o.w, o.h, model.obv, vs.view, n + vs.pad, model.divObv);
     const t = prepare(cTime);
     if (t) drawTimeAxis(t.x, t.w, t.h, C, TF_MINUTES[snapshot.tf] * 60000, vs.view, n + vs.pad);
   };
